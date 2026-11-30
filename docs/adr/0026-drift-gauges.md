@@ -39,5 +39,6 @@ as they happen.
 - The counts cover all incidents, not a time window. To see change over time,
   use the metric's history in Prometheus.
 - Nothing alerts on these gauges. They are for a person to look at.
-- The PostgreSQL adapter and its integration test were written, not yet run
-  against the stack at the time of this record.
+- The PostgreSQL adapter passed its integration test on the Compose stack
+  (2026-11-30). The gauges have not been read from a running worker's
+  `/metrics`.

@@ -48,5 +48,5 @@ show a failure the rules missed.
 - Reviews of unflagged traces give the first honest measure of what the rules
   miss. Until someone runs `review-sample`, the replay set holds only failures
   the rules already found.
-- The integration test for the review store and the migration have been
-  written, not yet run against the stack at the time of this record.
+- The review store and migration 007 passed their integration test on the
+  Compose stack (2026-11-30). No real trace has been reviewed yet.

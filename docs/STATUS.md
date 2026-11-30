@@ -19,9 +19,9 @@ proven, what is not, and what is needed to close the gap.
 | Worker resilience (checkpoint, leader lock, whole traces, migrations, probes, metrics) | M8a implemented and verified on Docker Compose: integration tests pass and a kill test lost nothing. Not run on Kubernetes or under load |
 | Labels and eval export (JSONL) | Working |
 | Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published**. Answers fixed questions per rule, and code decides the verdict (ADR 0024). The questions are a draft. Kappa comes with a bootstrap interval (ADR 0025) |
-| Review of unflagged traces, control set, replay set | Implemented and unit tested with in-memory stores. The PostgreSQL store and migration 007 have an integration test that **has not been run** (ADR 0022) |
+| Review of unflagged traces, control set, replay set | Implemented and unit tested. The PostgreSQL store and migration 007 passed their integration test on 2026-11-30 (ADR 0022). The commands have not run on real traces |
 | Calibration (`rolda calibrate`) | Implemented and unit tested with synthetic traces. **Never run on a real agent or a real store** (ADR 0023) |
-| False-alarm gauges by agent | Implemented and unit tested. The PostgreSQL counts have an integration test that **has not been run** (ADR 0026) |
+| False-alarm gauges by agent | Implemented and unit tested. The PostgreSQL counts passed their integration test on 2026-11-30. **Not checked** on the `/metrics` of a running worker (ADR 0026) |
 | HTTP API (bearer token) | Working, verified on the real stores |
 | Container image and Compose services | Working, verified on a developer machine |
 | Web UI | Not started (planned for v0.2) |
@@ -35,10 +35,8 @@ proven, what is not, and what is needed to close the gap.
   CI does not run them. The last full run, after M8a (2026-11-27), passed all
   16 that existed then, including migrations on both databases, the
   checkpoint, the leader lock, the alert outbox and reading spans by trace id.
-  Two of the 21 are new (`test_postgres_reviews`, `test_postgres_stats`) and
-  have **not been run**. The one attempt on 2026-11-30 failed on all but one
-  test because the database variables were not set in the shell, so it proves
-  nothing either way.
+  A second full run on 2026-11-30, after adding the review store and the
+  drift counts, passed all 21 (migration 007 included).
 - **Static checks:** `ruff` (format and lint), `mypy --strict`, `bandit`.
 - **Kill test (2026-11-27):** a 300-session run with ground truth while the
   leader worker was killed three times. Result: 19 of 19 timeouts, 14 of 14
@@ -207,7 +205,7 @@ The plan is in [SPEC.md](SPEC.md).
 | M8a Worker resilience (added) | Done, verified on Docker Compose |
 | M8b Scale (baseline slices, pool, agent index, load test) | Done; measured up to 100 spans/s for 2 minutes |
 | M8c Kubernetes (sharding, manifests, kill test, OTLP token) | Done on a local kind cluster |
-| M9 Calibration and evidence (added) | Tools done and unit tested; **not run on real traffic**; two integration tests not yet run |
+| M9 Calibration and evidence (added) | Tools done, unit tested and integration tested on the Compose stack; **not run on real traffic** |
 
 ## M8b measurements (2026-11-27)
 
