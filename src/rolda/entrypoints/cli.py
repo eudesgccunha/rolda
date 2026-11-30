@@ -8,7 +8,17 @@ from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
+from rolda.detection import DetectionConfig
+from rolda.detection.calibrate import (
+    MIN_CONTROL_TRACES,
+    CalibrationReport,
+    InsufficientControlError,
+    calibrate,
+    wilson_upper,
+)
+from rolda.detection.history import BaselineHistory
 from rolda.entrypoints.settings import SettingsError
+from rolda.entrypoints.worker import WorkerConfig
 from rolda.evals import (
     EvalCase,
     EvalFormatError,
@@ -37,11 +47,23 @@ from rolda.judge.evaluate import (
     evaluate_judge,
     summarize,
 )
-from rolda.traces import SpanSource
+from rolda.traces import SpanSource, Trace, build_traces
 
 
 def _utc_now() -> datetime:
     return datetime.now(UTC)
+
+
+def _rate(text: str) -> float:
+    try:
+        value = float(text)
+    except ValueError as exc:
+        msg = f"not a number: {text!r}"
+        raise argparse.ArgumentTypeError(msg) from exc
+    if not 0 < value < 1:
+        msg = "must be above 0 and below 1"
+        raise argparse.ArgumentTypeError(msg)
+    return value
 
 
 def _parser() -> argparse.ArgumentParser:
@@ -78,6 +100,14 @@ def _parser() -> argparse.ArgumentParser:
     )
     export_set.add_argument("--out", required=True, type=Path)
     export_set.add_argument("--force", action="store_true")
+    tune = commands.add_parser(
+        "calibrate",
+        help="propose thresholds that meet a false-positive target",
+    )
+    tune.add_argument("--control", required=True, type=Path)
+    tune.add_argument("--replay", type=Path)
+    tune.add_argument("--target", type=_rate, default=0.05)
+    tune.add_argument("--min-traces", type=int, default=MIN_CONTROL_TRACES)
     judge_eval = commands.add_parser(
         "judge-eval", help="measure judge agreement with human labels"
     )
@@ -256,6 +286,114 @@ def _review_sample(
     return 0
 
 
+async def _traces_of(
+    spans: SpanSource, path: Path, *, expected: str | None = None
+) -> tuple[list[Trace], int]:
+    """Read the traces named in an eval file. Count those with no spans."""
+    ids = list(
+        dict.fromkeys(
+            case.trace_id
+            for case in _read_cases(path)
+            if expected is None or case.expected == expected
+        )
+    )
+    found = build_traces(await spans.spans_for_traces(ids))
+    return found, len(ids) - len(found)
+
+
+def _percent(count: int, total: int) -> str:
+    return f"{100 * count / total:.1f}%"
+
+
+def _print_calibration(
+    report: CalibrationReport, skipped: int, target: float
+) -> None:
+    total = report.total
+    print(
+        f"control set: {total} confirmed benign traces "
+        f"({skipped} without spans, skipped)"
+    )
+    print(f"target: at most {target:.1%} flagged, {report.allowed} of {total}")
+    for name, counts in (
+        ("current", report.before),
+        ("proposed", report.after),
+    ):
+        print(
+            f"{name} thresholds flag {counts.flagged} of {total} "
+            f"({_percent(counts.flagged, total)}, 95% upper bound "
+            f"{wilson_upper(counts.flagged, total):.1%})"
+        )
+        for rule, count in counts.by_rule.items():
+            print(f"  {rule}: {count}")
+    print(f"target met: {'yes' if report.met else 'no'}")
+    if not report.met:
+        print("rules without a threshold, such as span_error, flag the rest")
+    if not report.proposals:
+        print("no change needed")
+    else:
+        print("set these environment variables:")
+        for item in report.proposals:
+            print(f"{item.env}={item.proposed:g}")
+    if report.replay is not None:
+        print(
+            f"replay: {report.replay.before} of {report.replay.total} known "
+            f"failures flagged now, {report.replay.after} of "
+            f"{report.replay.total} with the proposal"
+        )
+
+
+async def _calibrate_report(
+    args: argparse.Namespace,
+    spans: SpanSource,
+    detection: DetectionConfig,
+    now: datetime,
+) -> tuple[CalibrationReport, int]:
+    benign, skipped = await _traces_of(spans, args.control)
+    replay = None
+    if args.replay is not None:
+        replay, _ = await _traces_of(spans, args.replay, expected="incident")
+    worker = WorkerConfig()
+    baseline = await BaselineHistory(
+        spans,
+        span=worker.baseline_span,
+        slice_size=worker.baseline_slice,
+        lag=worker.lag,
+    ).refresh(now)
+    report = calibrate(
+        benign=benign,
+        baseline=baseline,
+        config=detection,
+        target=args.target,
+        replay=replay,
+        min_traces=args.min_traces,
+    )
+    return report, skipped
+
+
+def _calibrate(
+    args: argparse.Namespace,
+    spans: SpanSource | None,
+    detection: DetectionConfig | None,
+    clock: Callable[[], datetime],
+) -> int:
+    from rolda.entrypoints.settings import load_settings
+
+    try:
+        report, skipped = asyncio.run(
+            _calibrate_report(
+                args,
+                spans or _default_span_source(),
+                detection or load_settings(os.environ).detection,
+                clock(),
+            )
+        )
+    except (EvalFormatError, InsufficientControlError) as exc:
+        print(f"error: {exc}", file=sys.stderr)
+        return 1
+    _print_calibration(report, skipped, args.target)
+    return 0 if report.met else 3
+
+
 def _write_private(path: Path, text: str, *, force: bool) -> None:
     """Write a file readable by its owner only; refuse to overwrite."""
     flags = os.O_WRONLY | os.O_CREAT
@@ -318,6 +456,7 @@ def main(
     span_source: SpanSource | None = None,
     incident_store: IncidentStore | None = None,
     review_store: ReviewStore | None = None,
+    detection: DetectionConfig | None = None,
     judge: Judge | None = None,
     clock: Callable[[], datetime] = _utc_now,
 ) -> int:
@@ -332,6 +471,8 @@ def main(
             return _review_sample(
                 args, incident_store, review_store, span_source, clock
             )
+        if args.command == "calibrate":
+            return _calibrate(args, span_source, detection, clock)
         if args.command == "export-set":
             return _export_set(args, label_store, review_store, span_source)
         if args.command == "judge-eval":
