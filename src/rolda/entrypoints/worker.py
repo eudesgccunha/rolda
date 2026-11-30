@@ -16,10 +16,12 @@ from rolda.entrypoints.settings import Settings
 from rolda.incidents import (
     AlertOutbox,
     Incident,
+    IncidentStats,
     IncidentStore,
     probable_cause,
 )
 from rolda.incidents.cause import hypothesis_for
+from rolda.incidents.stats import fold_agents
 from rolda.observability import Metrics
 from rolda.traces import SpanSource, Trace, build_traces
 
@@ -56,6 +58,9 @@ class WindowResult:
     traces: int
     findings: int
     new_incidents: int
+
+
+DRIFT_REFRESH = timedelta(seconds=30)
 
 
 def _utc_now() -> datetime:
@@ -103,6 +108,18 @@ def register_worker_metrics(metrics: Metrics) -> None:
         "Historical traces in the last baseline.",
     )
     metrics.describe(
+        "rolda_incidents",
+        "gauge",
+        "Incidents stored, by agent and rule. Agents beyond the busiest "
+        "100 are folded into 'other'. Read it with max() over replicas.",
+    )
+    metrics.describe(
+        "rolda_incidents_labeled",
+        "gauge",
+        "Incidents with a human label, by agent, rule and verdict. Divide "
+        "false_alarm by rolda_incidents to watch drift.",
+    )
+    metrics.describe(
         "rolda_worker_lag_seconds",
         "gauge",
         "Seconds between now and the end of the last processed window.",
@@ -129,6 +146,7 @@ class Worker:
         alerters: Sequence[Alerter] = (),
         outbox: AlertOutbox | None = None,
         metrics: Metrics | None = None,
+        stats: IncidentStats | None = None,
     ) -> None:
         self._source = source
         self._store = store
@@ -138,6 +156,8 @@ class Worker:
         self._alerters = alerters
         self._outbox = outbox
         self._metrics = metrics
+        self._stats = stats
+        self._drift_at: datetime | None = None
         self._baseline = Baseline.from_samples([])
         self._baseline_built_at: datetime | None = None
         self._history = BaselineHistory(
@@ -175,6 +195,7 @@ class Worker:
                 if await self._store.save(incident, self._channel_names()):
                     new += 1
                     await self._notify(Alert(incident, hypothesis))
+        await self._refresh_drift()
         if self._metrics is not None:
             self._metrics.set(
                 "rolda_worker_window_duration_seconds",
@@ -182,6 +203,40 @@ class Worker:
             )
         return WindowResult(
             traces=len(traces), findings=findings, new_incidents=new
+        )
+
+    async def _refresh_drift(self) -> None:
+        """Report incident and human label counts, at most every 30 s.
+
+        A failure here must never fail the window, so it is only logged.
+        """
+        if self._stats is None or self._metrics is None:
+            return
+        now = self._clock()
+        if self._drift_at is not None and now - self._drift_at < DRIFT_REFRESH:
+            return
+        self._drift_at = now
+        try:
+            incidents, labeled = fold_agents(
+                await self._stats.incident_counts(),
+                await self._stats.label_counts(),
+            )
+        except Exception:
+            logger.exception("drift metrics could not be refreshed")
+            return
+        self._metrics.replace(
+            "rolda_incidents",
+            [
+                ({"agent": agent, "rule": rule}, count)
+                for (agent, rule), count in incidents.items()
+            ],
+        )
+        self._metrics.replace(
+            "rolda_incidents_labeled",
+            [
+                ({"agent": agent, "rule": rule, "verdict": verdict}, count)
+                for (agent, rule, verdict), count in labeled.items()
+            ],
         )
 
     def _baseline_for(self, start: datetime) -> Baseline:

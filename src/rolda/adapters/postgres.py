@@ -1,7 +1,7 @@
 """PostgreSQL adapter for the ``IncidentStore`` port."""
 
 import contextlib
-from collections.abc import AsyncIterator, Sequence
+from collections.abc import AsyncIterator, Mapping, Sequence
 from contextlib import AbstractAsyncContextManager, asynccontextmanager
 from datetime import datetime, timedelta
 from typing import Any, Protocol
@@ -317,6 +317,41 @@ class PostgresLabelStore:
             )
             for row in rows
         ]
+
+
+_INCIDENT_COUNTS = """
+SELECT agent, rule, count(*) FROM incidents GROUP BY agent, rule
+"""
+
+_LABEL_COUNTS = """
+SELECT i.agent, i.rule, l.verdict, count(*)
+FROM labels l
+JOIN incidents i ON i.trace_id = l.trace_id AND i.rule = l.rule
+WHERE l.source = 'human'
+GROUP BY i.agent, i.rule, l.verdict
+"""
+
+
+class PostgresIncidentStats:
+    """Count incidents and human labels by agent."""
+
+    def __init__(self, dsn: str, pool: ConnectionSource | None = None) -> None:
+        self._dsn = dsn
+        self._db = PostgresConnections(dsn, pool)
+
+    async def incident_counts(self) -> Mapping[tuple[str, str], int]:
+        """Return the incidents per ``(agent, rule)``."""
+        async with self._db.connection() as conn:
+            cursor = await conn.execute(_INCIDENT_COUNTS)
+            rows = await cursor.fetchall()
+        return {(row[0], row[1]): row[2] for row in rows}
+
+    async def label_counts(self) -> Mapping[tuple[str, str, str], int]:
+        """Return the human labels per ``(agent, rule, verdict)``."""
+        async with self._db.connection() as conn:
+            cursor = await conn.execute(_LABEL_COUNTS)
+            rows = await cursor.fetchall()
+        return {(row[0], row[1], row[2]): row[3] for row in rows}
 
 
 _UPSERT_REVIEW = """

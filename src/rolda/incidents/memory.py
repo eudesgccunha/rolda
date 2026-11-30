@@ -1,6 +1,7 @@
 """In-memory ``IncidentStore`` for tests and local runs."""
 
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -154,3 +155,29 @@ class InMemoryReviewStore:
     async def reviews(self) -> Sequence[TraceReview]:
         """Return every review, oldest first."""
         return sorted(self._reviews.values(), key=lambda r: r.reviewed_at)
+
+
+class InMemoryIncidentStats:
+    """Count incidents and human labels from the in-memory stores."""
+
+    def __init__(
+        self, incidents: InMemoryIncidentStore, labels: InMemoryLabelStore
+    ) -> None:
+        self._incidents = incidents
+        self._labels = labels
+
+    async def incident_counts(self) -> Mapping[tuple[str, str], int]:
+        """Return the incidents per ``(agent, rule)``."""
+        return dict(
+            Counter((agent_of(i), i.rule) for i in self._incidents.all())
+        )
+
+    async def label_counts(self) -> Mapping[tuple[str, str, str], int]:
+        """Return the human labels per ``(agent, rule, verdict)``."""
+        pairs = await self._labels.labeled(LabelSource.HUMAN)
+        return dict(
+            Counter(
+                (agent_of(i), i.rule, label.verdict.value)
+                for i, label in pairs
+            )
+        )

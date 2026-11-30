@@ -133,3 +133,26 @@ def test_health_fails_when_the_loop_stopped_iterating() -> None:
     asyncio.run(run())
 
     assert answer == [503]
+
+
+def test_replace_swaps_every_series_of_a_gauge() -> None:
+    metrics = Metrics()
+    metrics.describe("rolda_x", "gauge", "X.")
+    metrics.set("rolda_x", 5, {"agent": "gone"})
+
+    metrics.replace("rolda_x", [({"agent": "a"}, 2), ({"agent": "b"}, 3)])
+
+    text = metrics.render()
+    assert 'rolda_x{agent="a"} 2' in text
+    assert 'rolda_x{agent="b"} 3' in text
+    assert "gone" not in text
+
+
+def test_replace_with_nothing_empties_the_gauge() -> None:
+    metrics = Metrics()
+    metrics.describe("rolda_x", "gauge", "X.")
+    metrics.set("rolda_x", 1, {"agent": "a"})
+
+    metrics.replace("rolda_x", [])
+
+    assert 'agent="a"' not in metrics.render()

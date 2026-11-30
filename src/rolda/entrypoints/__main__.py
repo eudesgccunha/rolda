@@ -14,6 +14,7 @@ from psycopg_pool import AsyncConnectionPool
 from rolda.adapters.clickhouse import ClickHouseSpanSource
 from rolda.adapters.postgres import (
     PostgresCheckpointStore,
+    PostgresIncidentStats,
     PostgresIncidentStore,
     PostgresLeadership,
 )
@@ -74,6 +75,7 @@ def main() -> None:
         config=WorkerConfig(),
         alerters=alerters,
         metrics=metrics,
+        stats=PostgresIncidentStats(settings.postgres_dsn, pool),
     )
     asyncio.run(_serve(worker, settings, metrics, pool))
 

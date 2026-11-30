@@ -3,6 +3,7 @@
 from rolda.incidents.cause import ProbableCause, probable_cause
 from rolda.incidents.labels import Label, LabelSource
 from rolda.incidents.memory import (
+    InMemoryIncidentStats,
     InMemoryIncidentStore,
     InMemoryLabelStore,
     InMemoryReviewStore,
@@ -16,6 +17,7 @@ from rolda.incidents.model import (
 )
 from rolda.incidents.ports import (
     AlertOutbox,
+    IncidentStats,
     IncidentStore,
     LabelStore,
     ReviewStore,
@@ -25,10 +27,12 @@ from rolda.incidents.reviews import ReviewVerdict, TraceReview
 
 __all__ = [
     "AlertOutbox",
+    "InMemoryIncidentStats",
     "InMemoryIncidentStore",
     "InMemoryLabelStore",
     "InMemoryReviewStore",
     "Incident",
+    "IncidentStats",
     "IncidentStore",
     "Label",
     "LabelSource",
