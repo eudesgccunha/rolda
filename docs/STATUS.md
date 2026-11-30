@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-27. Version: 0.1 (MVP), pre-release.
+Last updated: 2026-11-30. Version: 0.1 (MVP), pre-release.
 
 Rolda's MVP is built and tested end to end on a local stack. It has **not**
 yet been validated on traffic from a real agent. This page says what is
@@ -18,19 +18,25 @@ proven, what is not, and what is needed to close the gap.
 | Kubernetes manifests (Kustomize), sharding | Validated, and run on a local kind cluster with pods killed (ADR 0020). Not run on a real multi-node cluster |
 | Worker resilience (checkpoint, leader lock, whole traces, migrations, probes, metrics) | M8a implemented and verified on Docker Compose: integration tests pass and a kill test lost nothing. Not run on Kubernetes or under load |
 | Labels and eval export (JSONL) | Working |
-| Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published** |
+| Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published**. Answers fixed questions per rule, and code decides the verdict (ADR 0024). The questions are a draft. Kappa comes with a bootstrap interval (ADR 0025) |
+| Review of unflagged traces, control set, replay set | Implemented and unit tested. The PostgreSQL store and migration 007 passed their integration test on 2026-11-30 (ADR 0022). The commands have not run on real traces |
+| Calibration (`rolda calibrate`) | Implemented and unit tested with synthetic traces. **Never run on a real agent or a real store** (ADR 0023) |
+| False-alarm gauges by agent | Implemented and unit tested. The PostgreSQL counts passed their integration test on 2026-11-30. **Not checked** on the `/metrics` of a running worker (ADR 0026) |
 | HTTP API (bearer token) | Working, verified on the real stores |
 | Container image and Compose services | Working, verified on a developer machine |
 | Web UI | Not started (planned for v0.2) |
 
 ## How each claim was checked
 
-- **Unit tests:** 311, run on every push by CI (Python 3.12).
-- **Integration tests:** 16, against the Compose stack (ClickHouse,
+- **Unit tests:** 456 at the last local run (2026-11-30), run on every push
+  by CI (Python 3.12).
+- **Integration tests:** 21, against the Compose stack (ClickHouse,
   PostgreSQL, Collector). Run by hand with `uv run pytest -m integration`.
   CI does not run them. The last full run, after M8a (2026-11-27), passed all
-  16, including migrations on both databases, the checkpoint, the leader lock,
-  the alert outbox and reading spans by trace id.
+  16 that existed then, including migrations on both databases, the
+  checkpoint, the leader lock, the alert outbox and reading spans by trace id.
+  A second full run on 2026-11-30, after adding the review store and the
+  drift counts, passed all 21 (migration 007 included).
 - **Static checks:** `ruff` (format and lint), `mypy --strict`, `bandit`.
 - **Kill test (2026-11-27):** a 300-session run with ground truth while the
   leader worker was killed three times. Result: 19 of 19 timeouts, 14 of 14
@@ -61,7 +67,8 @@ proven, what is not, and what is needed to close the gap.
    agents are unknown.
 2. **Judge quality.** Cohen's kappa against human labels has never been
    measured. The judge has never made a real API call. Until it has, do
-   not let it decide anything.
+   not let it decide anything. The fixed questions per rule (ADR 0024) are a
+   draft: nobody has checked that a model can answer them from behavior alone.
 3. **Alert rendering.** The Slack, Google Chat and Teams payloads were
    checked as JSON received over HTTP, from the worker container. They
    have not been posted to a real channel.
@@ -71,7 +78,12 @@ proven, what is not, and what is needed to close the gap.
    ([ADR 0009](adr/0009-redundant-outliers-and-span-latency.md)). The
    faults were built to resemble what the rules look for, so these numbers
    show direction, not production performance.
-5. **Scale.** No load test. Each API request opens its own database
+5. **Calibration and review tooling.** `rolda review-sample`, `export-set` and
+   `calibrate` have only run on synthetic and in-memory data. No control set
+   of real, human-confirmed benign traces exists yet, so no calibrated
+   threshold or false-positive rate is published. With 30 to 100 traces the
+   upper bound `calibrate` prints is wide.
+6. **Scale.** No load test. Each API request opens its own database
    connection, and the worker reads whole time windows.
 
 ## Known limitations
@@ -141,7 +153,7 @@ test.
 | To do | Requirement |
 |---|---|
 | Measure the judge (kappa) | An agent in real use, and about 30 incidents labeled by a human, plus an `ANTHROPIC_API_KEY` |
-| Calibrate thresholds | Traces from a real agent over several days |
+| Calibrate thresholds | Traces from a real agent over several days, and at least 30 traces a human reviewed and confirmed benign (`rolda review-sample`, `export-set`, `calibrate`) |
 | Check alert rendering | A webhook URL for a test channel (a free Slack workspace is enough) |
 
 ## Repository hardening
@@ -173,6 +185,10 @@ The plan is in [SPEC.md](SPEC.md).
   after the MVP milestones.
 - The judge's call ceiling and the model-family preference from the plan
   are not enforced.
+- Added after the plan: human review of traces no rule flagged, a control set
+  and a replay set, `rolda calibrate`, fixed judge questions with an uncertain
+  rate, a bootstrap interval for kappa and false-alarm gauges by agent
+  (ADRs 0022 to 0026).
 
 ## Milestones
 
@@ -189,6 +205,7 @@ The plan is in [SPEC.md](SPEC.md).
 | M8a Worker resilience (added) | Done, verified on Docker Compose |
 | M8b Scale (baseline slices, pool, agent index, load test) | Done; measured up to 100 spans/s for 2 minutes |
 | M8c Kubernetes (sharding, manifests, kill test, OTLP token) | Done on a local kind cluster |
+| M9 Calibration and evidence (added) | Tools done, unit tested and integration tested on the Compose stack; **not run on real traffic** |
 
 ## M8b measurements (2026-11-27)
 

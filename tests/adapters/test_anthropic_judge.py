@@ -32,6 +32,23 @@ class _FakeApi(BaseHTTPRequestHandler):
         """Silence the default request log."""
 
 
+def _answers(
+    unrecovered: str = "yes",
+    blocks_result: str = "yes",
+    reason: str = "tool timed out",
+) -> str:
+    """The model answer for a span_error trace."""
+    return json.dumps(
+        {
+            "answers": {
+                "unrecovered": unrecovered,
+                "blocks_result": blocks_result,
+            },
+            "reason": reason,
+        }
+    )
+
+
 def _message(text: str, stop_reason: str = "end_turn") -> dict[str, Any]:
     return {
         "id": "msg_1",
@@ -49,9 +66,7 @@ def _message(text: str, stop_reason: str = "end_turn") -> dict[str, Any]:
 def api() -> Iterator[str]:
     _FakeApi.status = 200
     _FakeApi.requests = []
-    _FakeApi.reply = _message(
-        json.dumps({"verdict": "failure", "reason": "tool timed out"})
-    )
+    _FakeApi.reply = _message(_answers())
     httpd = HTTPServer(("127.0.0.1", 0), _FakeApi)
     thread = threading.Thread(target=httpd.serve_forever, daemon=True)
     thread.start()
@@ -81,6 +96,72 @@ def test_valid_answer_becomes_a_judgement(api: str) -> None:
     assert result.reason == "tool timed out"
 
 
+def test_one_call_asks_every_question_of_the_rule(api: str) -> None:
+    asyncio.run(_judge(api).evaluate(_finding()))
+
+    [request] = _FakeApi.requests
+    schema = request["output_config"]["format"]["schema"]
+    answers = schema["properties"]["answers"]
+    assert sorted(answers["properties"]) == ["blocks_result", "unrecovered"]
+    assert sorted(answers["required"]) == ["blocks_result", "unrecovered"]
+    assert answers["additionalProperties"] is False
+    prompt = json.dumps(request["messages"])
+    assert "unrecovered" in prompt
+    assert "blocks_result" in prompt
+
+
+def test_answers_that_all_point_to_a_false_alarm_say_so(api: str) -> None:
+    _FakeApi.reply = _message(_answers("no", "no", "a side call"))
+
+    result = asyncio.run(_judge(api).evaluate(_finding()))
+
+    assert result.verdict is Verdict.FALSE_ALARM
+    assert result.reason == "a side call"
+
+
+def test_answers_that_disagree_are_uncertain(api: str) -> None:
+    _FakeApi.reply = _message(_answers("yes", "no"))
+
+    result = asyncio.run(_judge(api).evaluate(_finding()))
+
+    assert result.verdict is Verdict.UNCERTAIN
+
+
+def test_an_unsure_answer_is_uncertain(api: str) -> None:
+    _FakeApi.reply = _message(_answers("yes", "unsure"))
+
+    result = asyncio.run(_judge(api).evaluate(_finding()))
+
+    assert result.verdict is Verdict.UNCERTAIN
+
+
+def test_the_model_cannot_decide_the_verdict_itself(api: str) -> None:
+    _FakeApi.reply = _message(
+        json.dumps(
+            {
+                "verdict": "failure",
+                "answers": {"unrecovered": "no", "blocks_result": "no"},
+                "reason": "x",
+            }
+        )
+    )
+
+    result = asyncio.run(_judge(api).evaluate(_finding()))
+
+    assert result.verdict is Verdict.UNCERTAIN
+
+
+def test_a_rule_without_questions_gets_the_generic_one(api: str) -> None:
+    _FakeApi.reply = _message(
+        json.dumps({"answers": {"real_failure": "yes"}, "reason": "ok"})
+    )
+    finding = Finding(trace_id="t1", rule="new_rule", evidence="e")
+
+    result = asyncio.run(_judge(api).evaluate(finding))
+
+    assert result.verdict is Verdict.FAILURE
+
+
 def test_request_uses_the_configured_model(api: str) -> None:
     asyncio.run(_judge(api, model="claude-sonnet-5-5").evaluate(_finding()))
 
@@ -107,10 +188,18 @@ def test_trace_content_is_delimited_data_and_cannot_close_the_tag(
     [
         "not json",
         "[]",
-        '{"verdict": "failure"}',
-        '{"verdict": "maybe", "reason": "x"}',
-        '{"verdict": "failure", "reason": "x", "extra": 1}',
-        '{"verdict": "failure", "reason": 5}',
+        '{"reason": "x"}',
+        '{"answers": {}, "reason": "x"}',
+        '{"answers": [], "reason": "x"}',
+        '{"answers": {"unrecovered": "yes"}, "reason": "x"}',
+        '{"answers": {"unrecovered": "maybe", "blocks_result": "yes"},'
+        ' "reason": "x"}',
+        '{"answers": {"unrecovered": true, "blocks_result": "yes"},'
+        ' "reason": "x"}',
+        '{"answers": {"unrecovered": "yes", "blocks_result": "yes",'
+        ' "extra": "yes"}, "reason": "x"}',
+        '{"answers": {"unrecovered": "yes", "blocks_result": "yes"},'
+        ' "reason": 5}',
     ],
 )
 def test_invalid_output_is_uncertain(api: str, text: str) -> None:
@@ -122,9 +211,7 @@ def test_invalid_output_is_uncertain(api: str, text: str) -> None:
 
 
 def test_long_reason_is_truncated(api: str) -> None:
-    _FakeApi.reply = _message(
-        json.dumps({"verdict": "failure", "reason": "x" * 5000})
-    )
+    _FakeApi.reply = _message(_answers(reason="x" * 5000))
 
     result = asyncio.run(_judge(api).evaluate(_finding()))
 

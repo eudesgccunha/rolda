@@ -3,6 +3,7 @@
 It has no dependency. Counters and gauges only, which is all the worker needs.
 """
 
+from collections.abc import Iterable
 from datetime import UTC, datetime
 
 _Labels = tuple[tuple[str, str], ...]
@@ -51,6 +52,12 @@ class Metrics:
     ) -> None:
         """Set a gauge."""
         self._values[name][_key(labels)] = value
+
+    def replace(
+        self, name: str, items: Iterable[tuple[dict[str, str], float]]
+    ) -> None:
+        """Replace every series of a gauge, so stale ones disappear."""
+        self._values[name] = {_key(labels): value for labels, value in items}
 
     def touch(self, when: datetime | None = None) -> None:
         """Record that the main loop is alive."""

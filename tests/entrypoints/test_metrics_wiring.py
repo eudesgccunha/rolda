@@ -1,8 +1,10 @@
 """The worker loop and the alert sender report what they do."""
 
 import asyncio
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from datetime import UTC, datetime, timedelta
+
+import pytest
 
 from rolda.alerts import Alert, AlertDeliveryError
 from rolda.detection import DetectionConfig, default_rules
@@ -14,7 +16,14 @@ from rolda.entrypoints.worker import (
     register_worker_metrics,
     serve,
 )
-from rolda.incidents import InMemoryIncidentStore
+from rolda.incidents import (
+    InMemoryIncidentStats,
+    InMemoryIncidentStore,
+    InMemoryLabelStore,
+    Label,
+    LabelSource,
+)
+from rolda.judge import Verdict
 from rolda.observability import Metrics
 from rolda.traces import InMemorySpanSource, Operation, Span, SpanStatus
 
@@ -201,3 +210,157 @@ def test_window_and_baseline_durations_are_reported(
     assert "rolda_worker_baseline_build_seconds " in text
     assert "rolda_worker_baseline_traces " in text
     assert "rolda_worker_window_duration_seconds " in text
+
+
+class _Hand:
+    """A clock the test moves by hand."""
+
+    def __init__(self) -> None:
+        self.now = _at(60)
+
+    def __call__(self) -> datetime:
+        return self.now
+
+
+class _CountingStats:
+    """Delegate to the in-memory stats and count the queries."""
+
+    def __init__(self, inner: InMemoryIncidentStats, *, fail: bool) -> None:
+        self._inner = inner
+        self._fail = fail
+        self.queries = 0
+
+    async def incident_counts(self) -> Mapping[tuple[str, str], int]:
+        self.queries += 1
+        if self._fail:
+            msg = "database is down"
+            raise ConnectionError(msg)
+        return await self._inner.incident_counts()
+
+    async def label_counts(self) -> Mapping[tuple[str, str, str], int]:
+        return await self._inner.label_counts()
+
+
+class _Drift:
+    """A worker with stats, the stores behind it and a clock to move."""
+
+    def __init__(self, make_span: SpanFactory, *, fail: bool = False) -> None:
+        self.metrics = _metrics()
+        self.clock = _Hand()
+        self.store = InMemoryIncidentStore()
+        self.labels = InMemoryLabelStore(self.store)
+        self.stats = _CountingStats(
+            InMemoryIncidentStats(self.store, self.labels), fail=fail
+        )
+        self.worker = Worker(
+            source=InMemorySpanSource(_spans(make_span)),
+            store=self.store,
+            rules=default_rules(DetectionConfig()),
+            config=WorkerConfig(),
+            clock=self.clock,
+            metrics=self.metrics,
+            stats=self.stats,
+        )
+
+    def run_window(self) -> WindowResult:
+        return asyncio.run(self.worker.run_window(_at(0), _at(5)))
+
+    def label(self, verdict: Verdict) -> None:
+        [incident] = self.store.all()
+        asyncio.run(
+            self.labels.upsert(
+                Label(
+                    trace_id=incident.trace_id,
+                    rule=incident.rule,
+                    source=LabelSource.HUMAN,
+                    verdict=verdict,
+                    reason="",
+                    labeler="ana",
+                    labeled_at=_at(61),
+                )
+            )
+        )
+
+    def text(self) -> str:
+        return self.metrics.render()
+
+
+INCIDENTS = 'rolda_incidents{agent="agent-a",rule="span_error"} 1'
+FALSE_ALARM = (
+    "rolda_incidents_labeled"
+    '{agent="agent-a",rule="span_error",verdict="false_alarm"} 1'
+)
+FAILURE = FALSE_ALARM.replace("false_alarm", "failure")
+
+
+def test_incidents_are_reported_by_agent_and_rule(
+    make_span: SpanFactory,
+) -> None:
+    drift = _Drift(make_span)
+
+    drift.run_window()
+
+    assert INCIDENTS in drift.text()
+    assert "rolda_incidents_labeled{" not in drift.text()
+
+
+def test_human_verdicts_follow_a_relabel(make_span: SpanFactory) -> None:
+    drift = _Drift(make_span)
+    drift.run_window()
+
+    drift.label(Verdict.FALSE_ALARM)
+    drift.clock.now += timedelta(seconds=31)
+    drift.run_window()
+    assert FALSE_ALARM in drift.text()
+
+    drift.label(Verdict.FAILURE)
+    drift.clock.now += timedelta(seconds=31)
+    drift.run_window()
+    assert FAILURE in drift.text()
+    assert FALSE_ALARM not in drift.text()
+
+
+def test_the_database_is_queried_at_most_every_thirty_seconds(
+    make_span: SpanFactory,
+) -> None:
+    drift = _Drift(make_span)
+
+    drift.run_window()
+    drift.clock.now += timedelta(seconds=29)
+    drift.run_window()
+    assert drift.stats.queries == 1
+
+    drift.clock.now += timedelta(seconds=2)
+    drift.run_window()
+    assert drift.stats.queries == 2
+
+
+def test_a_failing_count_does_not_fail_the_window(
+    make_span: SpanFactory, caplog: pytest.LogCaptureFixture
+) -> None:
+    drift = _Drift(make_span, fail=True)
+
+    with caplog.at_level("ERROR"):
+        result = drift.run_window()
+
+    assert result.new_incidents == 1
+    assert len(drift.store.all()) == 1
+    assert "drift metrics" in caplog.text
+
+
+def test_without_stats_no_drift_series_are_reported(
+    make_span: SpanFactory,
+) -> None:
+    metrics = _metrics()
+    worker = Worker(
+        source=InMemorySpanSource(_spans(make_span)),
+        store=InMemoryIncidentStore(),
+        rules=default_rules(DetectionConfig()),
+        config=WorkerConfig(),
+        clock=lambda: _at(60),
+        metrics=metrics,
+    )
+
+    asyncio.run(worker.run_window(_at(0), _at(5)))
+
+    assert "rolda_incidents{" not in metrics.render()

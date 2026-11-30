@@ -2,7 +2,8 @@
 
 ## Status
 
-Accepted.
+Accepted. The answer format changed in ADR 0024: the model answers fixed
+questions and code decides the verdict.
 
 ## Context
 

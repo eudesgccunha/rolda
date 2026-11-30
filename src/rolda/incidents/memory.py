@@ -1,6 +1,7 @@
 """In-memory ``IncidentStore`` for tests and local runs."""
 
-from collections.abc import Callable, Sequence
+from collections import Counter
+from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 
@@ -13,6 +14,7 @@ from rolda.incidents.model import (
     order_key,
 )
 from rolda.incidents.ports import UnknownIncidentError
+from rolda.incidents.reviews import TraceReview
 
 
 def _utc_now() -> datetime:
@@ -138,3 +140,44 @@ class InMemoryLabelStore:
             if label.source is source
         ]
         return sorted(found, key=lambda pair: pair[1].labeled_at)
+
+
+class InMemoryReviewStore:
+    """Keep reviews keyed by trace id."""
+
+    def __init__(self) -> None:
+        self._reviews: dict[str, TraceReview] = {}
+
+    async def upsert(self, review: TraceReview) -> None:
+        """Store or replace the review of a trace."""
+        self._reviews[review.trace_id] = review
+
+    async def reviews(self) -> Sequence[TraceReview]:
+        """Return every review, oldest first."""
+        return sorted(self._reviews.values(), key=lambda r: r.reviewed_at)
+
+
+class InMemoryIncidentStats:
+    """Count incidents and human labels from the in-memory stores."""
+
+    def __init__(
+        self, incidents: InMemoryIncidentStore, labels: InMemoryLabelStore
+    ) -> None:
+        self._incidents = incidents
+        self._labels = labels
+
+    async def incident_counts(self) -> Mapping[tuple[str, str], int]:
+        """Return the incidents per ``(agent, rule)``."""
+        return dict(
+            Counter((agent_of(i), i.rule) for i in self._incidents.all())
+        )
+
+    async def label_counts(self) -> Mapping[tuple[str, str, str], int]:
+        """Return the human labels per ``(agent, rule, verdict)``."""
+        pairs = await self._labels.labeled(LabelSource.HUMAN)
+        return dict(
+            Counter(
+                (agent_of(i), i.rule, label.verdict.value)
+                for i, label in pairs
+            )
+        )

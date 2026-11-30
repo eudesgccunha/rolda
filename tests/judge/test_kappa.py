@@ -11,7 +11,7 @@ from rolda.judge.evaluate import (
     InsufficientCasesError,
     evaluate_judge,
 )
-from rolda.judge.kappa import cohen_kappa
+from rolda.judge.kappa import bootstrap_kappa_ci, cohen_kappa
 
 
 def test_perfect_agreement_is_one() -> None:
@@ -115,6 +115,22 @@ def test_report_scores_agreement_and_counts_uncertain() -> None:
     assert 0 < report.kappa < 1
 
 
+def test_uncertain_rate_is_the_share_of_abstentions() -> None:
+    cases = _cases(4)
+    answers = {
+        "t0": Verdict.FAILURE,
+        "t1": Verdict.UNCERTAIN,
+        "t2": Verdict.UNCERTAIN,
+        "t3": Verdict.FALSE_ALARM,
+    }
+
+    report = asyncio.run(
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=4)
+    )
+
+    assert report.uncertain_rate == pytest.approx(0.5)
+
+
 def test_too_few_cases_is_refused() -> None:
     with pytest.raises(InsufficientCasesError, match="30"):
         asyncio.run(
@@ -132,3 +148,114 @@ def test_judge_sees_behavior_not_the_human_label() -> None:
         assert "false_alarm" not in finding.summary
         assert "failure" not in finding.summary.replace("failure_", "")
         assert "root" in finding.summary
+
+
+def _paired(count: int) -> tuple[list[str], list[str], list[str]]:
+    """Return ``count`` human/judge pairs, mostly agreeing, one trace each."""
+    human = ["failure" if i % 2 == 0 else "false_alarm" for i in range(count)]
+    machine = [
+        label
+        if i % 5
+        else ("false_alarm" if label == "failure" else "failure")
+        for i, label in enumerate(human)
+    ]
+    return human, machine, [f"t{i}" for i in range(count)]
+
+
+def test_the_interval_contains_the_point_estimate() -> None:
+    human, machine, groups = _paired(60)
+
+    low, high = bootstrap_kappa_ci(human, machine, groups, n=500)
+
+    assert low <= cohen_kappa(human, machine) <= high
+    assert -1.0 <= low < high <= 1.0
+
+
+def test_the_same_seed_gives_the_same_interval() -> None:
+    human, machine, groups = _paired(60)
+
+    first = bootstrap_kappa_ci(human, machine, groups, n=300, seed=4)
+    second = bootstrap_kappa_ci(human, machine, groups, n=300, seed=4)
+    other = bootstrap_kappa_ci(human, machine, groups, n=300, seed=5)
+
+    assert first == second
+    assert first != other
+
+
+def test_cases_of_one_trace_are_resampled_together() -> None:
+    human, machine, _ = _paired(40)
+    # The same 40 pairs, twice, so each trace holds two identical cases.
+    doubled_h, doubled_m = human * 2, machine * 2
+    together = [f"t{i % 40}" for i in range(80)]
+    apart = [f"t{i}" for i in range(80)]
+
+    grouped = bootstrap_kappa_ci(doubled_h, doubled_m, together, n=500)
+    ignored = bootstrap_kappa_ci(doubled_h, doubled_m, apart, n=500)
+
+    assert grouped[1] - grouped[0] > ignored[1] - ignored[0]
+
+
+def test_perfect_agreement_has_a_point_interval() -> None:
+    labels = ["a", "b"] * 10
+
+    assert bootstrap_kappa_ci(
+        labels, labels, [f"t{i}" for i in range(20)]
+    ) == (
+        1.0,
+        1.0,
+    )
+
+
+def test_one_trace_cannot_be_resampled() -> None:
+    with pytest.raises(ValueError, match="at least 2"):
+        bootstrap_kappa_ci(["a", "b"], ["a", "b"], ["t1", "t1"])
+
+
+@pytest.mark.parametrize(
+    ("human", "machine", "groups", "n", "message"),
+    [
+        (["a"], ["a", "b"], ["t1", "t2"], 10, "same length"),
+        (["a", "b"], ["a", "b"], ["t1"], 10, "same length"),
+        (["a", "b"], ["a", "b"], ["t1", "t2"], 0, "at least 1"),
+    ],
+)
+def test_bad_input_is_an_error(
+    human: list[str],
+    machine: list[str],
+    groups: list[str],
+    n: int,
+    message: str,
+) -> None:
+    with pytest.raises(ValueError, match=message):
+        bootstrap_kappa_ci(human, machine, groups, n=n)
+
+
+def test_the_report_carries_the_interval_when_asked() -> None:
+    cases = _cases(8)
+    answers = {c.trace_id: Verdict.FAILURE for c in cases}
+
+    plain = asyncio.run(
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=4)
+    )
+    boot = asyncio.run(
+        evaluate_judge(
+            _ScriptedJudge(answers), cases, min_cases=4, bootstrap=200
+        )
+    )
+
+    assert plain.kappa_ci is None
+    assert boot.kappa_ci is not None
+    assert boot.kappa_ci[0] <= boot.kappa_ci[1]
+
+
+def test_the_report_has_no_interval_with_a_single_trace() -> None:
+    cases = [_case("t0", "failure"), _case("t0", "false_alarm")]
+    answers = {"t0": Verdict.FAILURE}
+
+    report = asyncio.run(
+        evaluate_judge(
+            _ScriptedJudge(answers), cases, min_cases=2, bootstrap=100
+        )
+    )
+
+    assert report.kappa_ci is None

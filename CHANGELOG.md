@@ -4,6 +4,35 @@ All notable changes are listed here. The project follows
 [Semantic Versioning](https://semver.org) and
 [PEP 440](https://peps.python.org/pep-0440/) for pre-releases.
 
+## Unreleased
+
+Tools to calibrate the rules and to measure the judge on real data. They are
+tested with simulated and in-memory data only. None of them has run on a real
+agent, so no threshold, false-positive rate or kappa is published.
+
+### Added
+
+- `rolda review` and `rolda review-sample`: a human marks traces that no rule
+  flagged as `clean` or `missed_failure` (migration 007, ADR 0022).
+- `rolda export-set --kind control|replay`: the confirmed benign traces and
+  the confirmed failures, as JSONL. The eval case has a version 2 for traces
+  with no incident.
+- `rolda calibrate`: proposes thresholds that keep the share of flagged benign
+  traces under a target, and shows what that costs in known failures
+  (ADR 0023).
+- The judge answers fixed questions per rule and code decides the verdict
+  (ADR 0024). `judge-eval` prints the uncertain rate.
+- `judge-eval` prints a 95% bootstrap interval for kappa, resampled by trace
+  (ADR 0025).
+- Gauges `rolda_incidents` and `rolda_incidents_labeled`, by agent, to watch
+  false alarms drift (ADR 0026).
+
+### Changed
+
+- The judge no longer returns a verdict. A reply with a `verdict` field is
+  invalid and counts as `uncertain`.
+- `judge-eval` skips cases with no rule.
+
 ## 0.1.0rc1 (pre-release)
 
 The MVP is built and tested, but it is **not yet validated on a real agent**.

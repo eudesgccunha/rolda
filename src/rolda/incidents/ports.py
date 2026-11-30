@@ -1,11 +1,12 @@
 """Ports of the incidents feature."""
 
-from collections.abc import Sequence
+from collections.abc import Mapping, Sequence
 from datetime import timedelta
 from typing import Protocol
 
 from rolda.incidents.labels import Label, LabelSource
 from rolda.incidents.model import Incident, OrderKey, PendingDelivery
+from rolda.incidents.reviews import TraceReview
 
 
 class UnknownIncidentError(LookupError):
@@ -84,4 +85,31 @@ class LabelStore(Protocol):
 
     async def for_trace(self, trace_id: str) -> Sequence[Label]:
         """Return the labels of every incident of one trace."""
+        ...
+
+
+class ReviewStore(Protocol):
+    """Port that persists human reviews of traces without incidents."""
+
+    async def upsert(self, review: TraceReview) -> None:
+        """Store a review, replacing the one for the same trace."""
+        ...
+
+    async def reviews(self) -> Sequence[TraceReview]:
+        """Return every review, oldest first."""
+        ...
+
+
+class IncidentStats(Protocol):
+    """Port that counts incidents and human labels by agent."""
+
+    async def incident_counts(self) -> Mapping[tuple[str, str], int]:
+        """Return the incidents per ``(agent, rule)``."""
+        ...
+
+    async def label_counts(self) -> Mapping[tuple[str, str, str], int]:
+        """Return the human labels per ``(agent, rule, verdict)``.
+
+        Judge labels are left out: drift is about what people confirmed.
+        """
         ...
