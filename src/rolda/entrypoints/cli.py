@@ -160,6 +160,7 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
     print(f"agreement: {report.agreement:.3f}")
     print(f"scored: {report.scored}")
     print(f"uncertain: {report.uncertain}")
+    print(f"uncertain rate: {report.uncertain_rate:.1%}")
     for (human, machine), count in sorted(report.confusion.items()):
         print(f"human={human} judge={machine}: {count}")
     return 0

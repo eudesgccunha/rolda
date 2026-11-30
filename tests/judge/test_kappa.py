@@ -115,6 +115,22 @@ def test_report_scores_agreement_and_counts_uncertain() -> None:
     assert 0 < report.kappa < 1
 
 
+def test_uncertain_rate_is_the_share_of_abstentions() -> None:
+    cases = _cases(4)
+    answers = {
+        "t0": Verdict.FAILURE,
+        "t1": Verdict.UNCERTAIN,
+        "t2": Verdict.UNCERTAIN,
+        "t3": Verdict.FALSE_ALARM,
+    }
+
+    report = asyncio.run(
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=4)
+    )
+
+    assert report.uncertain_rate == pytest.approx(0.5)
+
+
 def test_too_few_cases_is_refused() -> None:
     with pytest.raises(InsufficientCasesError, match="30"):
         asyncio.run(

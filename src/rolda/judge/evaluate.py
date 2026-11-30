@@ -25,6 +25,11 @@ class JudgeReport:
     uncertain: int
     confusion: dict[tuple[str, str], int]
 
+    @property
+    def uncertain_rate(self) -> float:
+        """Share of answers that were ``uncertain``."""
+        return self.uncertain / (self.scored + self.uncertain)
+
 
 def summarize(case: EvalCase) -> str:
     """Describe a case's behavior for the judge. Never include the label."""

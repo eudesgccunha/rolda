@@ -125,3 +125,17 @@ def test_cases_without_an_incident_are_not_sent_to_the_judge(
 
     assert code == 0
     assert "scored: 6" in capsys.readouterr().out
+
+
+def test_prints_the_uncertain_rate(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evals = _write(tmp_path / "e.jsonl", 6)
+
+    code = main(
+        ["judge-eval", "--evals", str(evals), "--min-cases", "4"],
+        judge=_AlwaysFailure(),
+    )
+
+    assert code == 0
+    assert "uncertain rate: 0.0%" in capsys.readouterr().out
