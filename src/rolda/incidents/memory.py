@@ -13,6 +13,7 @@ from rolda.incidents.model import (
     order_key,
 )
 from rolda.incidents.ports import UnknownIncidentError
+from rolda.incidents.reviews import TraceReview
 
 
 def _utc_now() -> datetime:
@@ -138,3 +139,18 @@ class InMemoryLabelStore:
             if label.source is source
         ]
         return sorted(found, key=lambda pair: pair[1].labeled_at)
+
+
+class InMemoryReviewStore:
+    """Keep reviews keyed by trace id."""
+
+    def __init__(self) -> None:
+        self._reviews: dict[str, TraceReview] = {}
+
+    async def upsert(self, review: TraceReview) -> None:
+        """Store or replace the review of a trace."""
+        self._reviews[review.trace_id] = review
+
+    async def reviews(self) -> Sequence[TraceReview]:
+        """Return every review, oldest first."""
+        return sorted(self._reviews.values(), key=lambda r: r.reviewed_at)

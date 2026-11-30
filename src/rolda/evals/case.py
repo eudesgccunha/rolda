@@ -9,7 +9,9 @@ from dataclasses import dataclass
 from typing import Any, Final
 
 VERSION: Final = 1
+NO_RULE_VERSION: Final = 2
 LABELS: Final = frozenset({"failure", "false_alarm"})
+CLEAN: Final = "clean"
 EXPECTED: Final = frozenset({"incident", "no_incident"})
 
 
@@ -34,7 +36,12 @@ class EvalSpan:
 
 @dataclass(frozen=True, slots=True)
 class EvalCase:
-    """A labeled trace: what Rolda should or should not flag."""
+    """A labeled trace: what Rolda should or should not flag.
+
+    ``rule`` is empty when no incident exists for the trace. A human review
+    then gives the label: ``clean`` (nothing to flag) or ``failure`` (a
+    failure the rules missed). These cases are written as version 2.
+    """
 
     trace_id: str
     rule: str
@@ -69,7 +76,7 @@ _CASE_FIELDS: Final = (
 def to_line(case: EvalCase) -> str:
     """Serialize a case as one line of JSON."""
     data: dict[str, Any] = {
-        "version": VERSION,
+        "version": NO_RULE_VERSION if not case.rule else VERSION,
         "trace_id": case.trace_id,
         "rule": case.rule,
         "signature": case.signature,
@@ -161,17 +168,43 @@ def parse_line(line: str) -> EvalCase:
         msg = "line is not a JSON object"
         raise EvalFormatError(msg)
     _exact_keys(data, _CASE_FIELDS)
-    if data["version"] != VERSION or isinstance(data["version"], bool):
+    version = data["version"]
+    if isinstance(version, bool) or version not in (
+        VERSION,
+        NO_RULE_VERSION,
+    ):
         msg = "unsupported version"
         raise EvalFormatError(msg)
     if not isinstance(data["spans"], list):
         msg = "invalid spans"
         raise EvalFormatError(msg)
+    no_rule = version == NO_RULE_VERSION
+    rule = _text(data, "rule", empty=no_rule)
+    label = _choice(data, "label", LABELS | {CLEAN} if no_rule else LABELS)
+    expected = _choice(data, "expected", EXPECTED)
+    _check_review_case(rule, label, expected)
     return EvalCase(
         trace_id=_text(data, "trace_id", empty=False),
-        rule=_text(data, "rule", empty=False),
+        rule=rule,
         signature=_text(data, "signature"),
-        label=_choice(data, "label", LABELS),
-        expected=_choice(data, "expected", EXPECTED),
+        label=label,
+        expected=expected,
         spans=tuple(_span(raw) for raw in data["spans"]),
     )
+
+
+def _check_review_case(rule: str, label: str, expected: str) -> None:
+    """Reject combinations that no human review can produce."""
+    if not rule and label == "false_alarm":
+        msg = "invalid label"
+        raise EvalFormatError(msg)
+    if rule and label == CLEAN:
+        msg = "invalid label"
+        raise EvalFormatError(msg)
+    wanted = "no_incident" if label in (CLEAN, "false_alarm") else "incident"
+    if not rule and expected != wanted:
+        msg = "invalid expected"
+        raise EvalFormatError(msg)
+    if label == CLEAN and expected != "no_incident":
+        msg = "invalid expected"
+        raise EvalFormatError(msg)

@@ -101,3 +101,27 @@ def test_missing_api_key_is_a_clear_error(
 
     assert code == 1
     assert "ANTHROPIC_API_KEY" in capsys.readouterr().err
+
+
+def test_cases_without_an_incident_are_not_sent_to_the_judge(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    review_case = EvalCase(
+        trace_id="t-clean",
+        rule="",
+        signature="",
+        label="clean",
+        expected="no_incident",
+        spans=_case(0).spans,
+    )
+    evals = _write(tmp_path / "e.jsonl", 6)
+    with evals.open("a", encoding="utf-8") as handle:
+        handle.write(to_line(review_case) + "\n")
+
+    code = main(
+        ["judge-eval", "--evals", str(evals), "--min-cases", "4"],
+        judge=_AlwaysFailure(),
+    )
+
+    assert code == 0
+    assert "scored: 6" in capsys.readouterr().out

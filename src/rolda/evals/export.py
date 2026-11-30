@@ -1,5 +1,7 @@
 """Build eval cases from human-labeled incidents."""
 
+from collections.abc import Sequence
+
 from rolda.evals.case import EvalCase, EvalSpan
 from rolda.incidents import LabelStore
 from rolda.incidents.labels import LabelSource
@@ -29,6 +31,21 @@ def _eval_span(span: Span) -> EvalSpan:
         input_tokens=span.input_tokens,
         output_tokens=span.output_tokens,
         duration_ns=span.duration_ns,
+    )
+
+
+def trace_case(
+    trace_id: str, spans: Sequence[Span], *, label: str
+) -> EvalCase:
+    """Build the case of a trace that has no incident (a human review)."""
+    ordered = sorted(spans, key=lambda s: s.started_at)
+    return EvalCase(
+        trace_id=trace_id,
+        rule="",
+        signature="",
+        label=label,
+        expected="incident" if label == "failure" else "no_incident",
+        spans=tuple(_eval_span(s) for s in ordered),
     )
 
 

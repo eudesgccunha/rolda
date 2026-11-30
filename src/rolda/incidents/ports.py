@@ -6,6 +6,7 @@ from typing import Protocol
 
 from rolda.incidents.labels import Label, LabelSource
 from rolda.incidents.model import Incident, OrderKey, PendingDelivery
+from rolda.incidents.reviews import TraceReview
 
 
 class UnknownIncidentError(LookupError):
@@ -84,4 +85,16 @@ class LabelStore(Protocol):
 
     async def for_trace(self, trace_id: str) -> Sequence[Label]:
         """Return the labels of every incident of one trace."""
+        ...
+
+
+class ReviewStore(Protocol):
+    """Port that persists human reviews of traces without incidents."""
+
+    async def upsert(self, review: TraceReview) -> None:
+        """Store a review, replacing the one for the same trace."""
+        ...
+
+    async def reviews(self) -> Sequence[TraceReview]:
+        """Return every review, oldest first."""
         ...

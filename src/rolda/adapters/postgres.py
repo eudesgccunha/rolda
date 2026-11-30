@@ -15,6 +15,8 @@ from rolda.incidents import (
     LabelSource,
     OrderKey,
     PendingDelivery,
+    ReviewVerdict,
+    TraceReview,
     UnknownIncidentError,
     agent_of,
 )
@@ -312,6 +314,57 @@ class PostgresLabelStore:
                     labeler=row[10],
                     labeled_at=row[11],
                 ),
+            )
+            for row in rows
+        ]
+
+
+_UPSERT_REVIEW = """
+INSERT INTO trace_reviews (trace_id, verdict, reviewer, reviewed_at)
+VALUES (%s, %s, %s, %s)
+ON CONFLICT (trace_id) DO UPDATE SET
+    verdict = EXCLUDED.verdict,
+    reviewer = EXCLUDED.reviewer,
+    reviewed_at = EXCLUDED.reviewed_at
+"""
+
+_REVIEWS = """
+SELECT trace_id, verdict, reviewer, reviewed_at
+FROM trace_reviews ORDER BY reviewed_at, trace_id
+"""
+
+
+class PostgresReviewStore:
+    """Store human reviews of traces without incidents."""
+
+    def __init__(self, dsn: str, pool: ConnectionSource | None = None) -> None:
+        self._dsn = dsn
+        self._db = PostgresConnections(dsn, pool)
+
+    async def upsert(self, review: TraceReview) -> None:
+        """Insert or replace the review of a trace."""
+        async with self._db.connection() as conn:
+            await conn.execute(
+                _UPSERT_REVIEW,
+                (
+                    review.trace_id,
+                    review.verdict.value,
+                    review.reviewer,
+                    review.reviewed_at,
+                ),
+            )
+
+    async def reviews(self) -> Sequence[TraceReview]:
+        """Return every review, oldest first."""
+        async with self._db.connection() as conn:
+            cursor = await conn.execute(_REVIEWS)
+            rows = await cursor.fetchall()
+        return [
+            TraceReview(
+                trace_id=row[0],
+                verdict=ReviewVerdict(row[1]),
+                reviewer=row[2],
+                reviewed_at=row[3],
             )
             for row in rows
         ]

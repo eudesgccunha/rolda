@@ -120,7 +120,7 @@ def test_bool_is_not_an_integer() -> None:
 
 def test_unknown_version_is_rejected() -> None:
     data = _data()
-    data["version"] = 2
+    data["version"] = 3
 
     with pytest.raises(EvalFormatError, match="version"):
         parse_line(json.dumps(data))
@@ -142,3 +142,54 @@ def test_bad_values_are_rejected(field: str, value: str) -> None:
 def test_non_object_lines_are_rejected(line: str) -> None:
     with pytest.raises(EvalFormatError):
         parse_line(line)
+
+
+def test_a_case_with_an_incident_is_written_as_version_1() -> None:
+    assert json.loads(to_line(_case()))["version"] == 1
+
+
+def test_a_clean_trace_has_no_rule_and_is_written_as_version_2() -> None:
+    case = _case(rule="", signature="", label="clean", expected="no_incident")
+
+    data = json.loads(to_line(case))
+
+    assert data["version"] == 2
+    assert parse_line(to_line(case)) == case
+
+
+def test_a_missed_failure_has_no_rule_and_expects_an_incident() -> None:
+    case = _case(rule="", signature="", label="failure", expected="incident")
+
+    assert parse_line(to_line(case)) == case
+
+
+def test_version_1_still_refuses_an_empty_rule() -> None:
+    data = json.loads(to_line(_case(rule="", label="clean")))
+    data["version"] = 1
+
+    with pytest.raises(EvalFormatError, match="rule"):
+        parse_line(json.dumps(data))
+
+
+def test_clean_with_a_rule_is_rejected() -> None:
+    data = json.loads(
+        to_line(
+            _case(rule="", signature="", label="clean", expected="no_incident")
+        )
+    )
+    data["rule"] = "span_error"
+
+    with pytest.raises(EvalFormatError, match="label"):
+        parse_line(json.dumps(data))
+
+
+def test_clean_must_expect_no_incident() -> None:
+    data = json.loads(
+        to_line(
+            _case(rule="", signature="", label="clean", expected="no_incident")
+        )
+    )
+    data["expected"] = "incident"
+
+    with pytest.raises(EvalFormatError, match="expected"):
+        parse_line(json.dumps(data))
