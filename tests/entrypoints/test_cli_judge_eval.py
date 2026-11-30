@@ -1,5 +1,6 @@
 """Tests for the judge-eval command."""
 
+import re
 from pathlib import Path
 
 import pytest
@@ -139,3 +140,54 @@ def test_prints_the_uncertain_rate(
 
     assert code == 0
     assert "uncertain rate: 0.0%" in capsys.readouterr().out
+
+
+def test_prints_a_bootstrap_interval_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evals = _write(tmp_path / "e.jsonl", 8)
+
+    code = main(
+        ["judge-eval", "--evals", str(evals), "--min-cases", "4"],
+        judge=_AlwaysFailure(),
+    )
+
+    assert code == 0
+    assert re.search(
+        r"kappa 95% interval: \[-?\d\.\d{3}, -?\d\.\d{3}\]",
+        capsys.readouterr().out,
+    )
+
+
+def test_bootstrap_zero_leaves_the_interval_out(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evals = _write(tmp_path / "e.jsonl", 8)
+
+    code = main(
+        [
+            "judge-eval",
+            "--evals",
+            str(evals),
+            "--min-cases",
+            "4",
+            "--bootstrap",
+            "0",
+        ],
+        judge=_AlwaysFailure(),
+    )
+
+    assert code == 0
+    assert "interval" not in capsys.readouterr().out
+
+
+def test_a_negative_bootstrap_is_a_usage_error(tmp_path: Path) -> None:
+    evals = _write(tmp_path / "e.jsonl", 8)
+
+    with pytest.raises(SystemExit) as exit_info:
+        main(
+            ["judge-eval", "--evals", str(evals), "--bootstrap", "-1"],
+            judge=_AlwaysFailure(),
+        )
+
+    assert exit_info.value.code == 2

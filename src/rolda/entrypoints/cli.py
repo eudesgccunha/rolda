@@ -66,6 +66,18 @@ def _rate(text: str) -> float:
     return value
 
 
+def _count(text: str) -> int:
+    try:
+        value = int(text)
+    except ValueError as exc:
+        msg = f"not an integer: {text!r}"
+        raise argparse.ArgumentTypeError(msg) from exc
+    if value < 0:
+        msg = "must be 0 or more"
+        raise argparse.ArgumentTypeError(msg)
+    return value
+
+
 def _parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="rolda")
     commands = parser.add_subparsers(dest="command", required=True)
@@ -113,6 +125,7 @@ def _parser() -> argparse.ArgumentParser:
     )
     judge_eval.add_argument("--evals", required=True, type=Path)
     judge_eval.add_argument("--min-cases", type=int, default=DEFAULT_MIN_CASES)
+    judge_eval.add_argument("--bootstrap", type=_count, default=1000)
     return parser
 
 
@@ -150,13 +163,19 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
         cases = [c for c in _read_cases(args.evals) if c.rule]
         report = asyncio.run(
             evaluate_judge(
-                judge or _default_judge(), cases, min_cases=args.min_cases
+                judge or _default_judge(),
+                cases,
+                min_cases=args.min_cases,
+                bootstrap=args.bootstrap,
             )
         )
     except (EvalFormatError, InsufficientCasesError, _MissingKeyError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
     print(f"kappa: {report.kappa:.3f}")
+    if report.kappa_ci is not None:
+        low, high = report.kappa_ci
+        print(f"kappa 95% interval: [{low:.3f}, {high:.3f}]")
     print(f"agreement: {report.agreement:.3f}")
     print(f"scored: {report.scored}")
     print(f"uncertain: {report.uncertain}")
