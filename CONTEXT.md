@@ -19,6 +19,10 @@ rules score and that incidents point at.
 : `failure`, `false_alarm` or `uncertain`. `uncertain` is not a weak
 `false_alarm`: it means no decision, and it never counts as agreement.
 
+**Review**
+: A human verdict on a trace that has no incident: `clean`, or
+`missed_failure` when a failure escaped every rule. One per trace.
+
 ## Benign traces
 
 A trace is benign when the agent did nothing wrong in it. Rolda knows this at
@@ -48,6 +52,10 @@ tune thresholds. It measures the false-positive rate.
 **Replay set**
 : A fixed set of traces with a human `failure` label. It measures how many
 known failures the rules still catch.
+
+**Drift**
+: A change in how often an agent's incidents are false alarms. Watched by
+comparing human-confirmed false alarms with all incidents, per agent.
 
 **Uncertain rate**
 : The share of judge answers that are `uncertain`. Reported next to kappa,

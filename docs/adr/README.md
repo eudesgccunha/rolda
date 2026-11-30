@@ -9,7 +9,7 @@
 | [0005](0005-persistence-adapters.md) | Persistence adapters and the worker process |
 | [0006](0006-alerts-and-probable-cause.md) | Alert channels and the probable cause |
 | [0007](0007-eval-export.md) | Eval export from human labels |
-| [0008](0008-judge-and-kappa.md) | Judge adapter and kappa measurement |
+| [0008](0008-judge-and-kappa.md) | Judge adapter and kappa measurement (answer format: ADR 0024) |
 | [0009](0009-redundant-outliers-and-span-latency.md) | Redundant outliers, per-span rules and calibration |
 | [0010](0010-http-api.md) | HTTP API |
 | [0011](0011-container-image.md) | Container image and Compose services |
@@ -23,6 +23,11 @@
 | [0019](0019-sharding.md) | Sharding the worker by trace id |
 | [0020](0020-kubernetes-deployment.md) | Kubernetes deployment |
 | [0021](0021-otlp-bearer-token.md) | Bearer token on the OTLP receiver |
+| [0022](0022-review-and-control-sets.md) | Review of unflagged traces, control set and replay set |
+| [0023](0023-calibrate-command.md) | Calibrating thresholds against a control set |
+| [0024](0024-judge-questions.md) | The judge answers fixed questions and code decides |
+| [0025](0025-kappa-bootstrap-interval.md) | Bootstrap interval for kappa, by trace |
+| [0026](0026-drift-gauges.md) | Incident and verdict gauges for drift |
 
 Add a new record as `NNNN-title.md` when a decision changes the architecture,
 a dependency or a security property.

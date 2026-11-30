@@ -23,6 +23,8 @@ the probable cause and turns confirmed failures into eval cases.
 - **Alerts** through a generic webhook, Slack, Google Chat or Teams.
 - **Collects labels** from humans (and optionally a judge) and exports
   them as an eval file in JSONL.
+- **Calibrates** thresholds against traces a human confirmed benign, and
+  reports how often an agent's incidents turn out to be false alarms.
 - **Serves an HTTP API** to list incidents, read a trace's behavior and
   record labels.
 
@@ -96,7 +98,38 @@ ANTHROPIC_API_KEY=... uv run python -m rolda.entrypoints.cli judge-eval --evals 
 
 The CLI needs the same `POSTGRES_*` and `CLICKHOUSE_*` variables as the
 worker in the environment. `judge-eval` refuses to run with fewer than 30
-labeled cases, because kappa on a small set means nothing.
+labeled cases, because kappa on a small set means nothing. It prints kappa
+with a 95% bootstrap interval (`--bootstrap N`, default 1000, 0 turns it
+off) and the share of answers that were `uncertain`.
+
+### Calibrating the rules
+
+The defaults come from simulated data. To check them on your own traffic, a
+person has to say which traces are fine:
+
+```bash
+CLI="uv run python -m rolda.entrypoints.cli"
+$CLI review-sample --n 30 --hours 24      # traces no rule flagged, with their behavior
+$CLI review <trace_id> clean              # or: missed_failure
+$CLI export-set --kind control --out control.jsonl
+$CLI export-set --kind replay  --out replay.jsonl
+$CLI calibrate --control control.jsonl --replay replay.jsonl --target 0.05
+```
+
+`calibrate` prints the environment variables to set and never changes
+anything itself. It needs at least 30 confirmed benign traces, shows an upper
+bound for the false-positive rate (a small set gives a wide one), and shows
+how many known failures the new thresholds still catch. Exit code 3 means the
+target cannot be met, for example because `span_error` flags benign traces.
+See ADR 0022 and ADR 0023. Calibration has not run on a real agent yet.
+
+### Watching false alarms
+
+The worker's `/metrics` has `rolda_incidents{agent,rule}` and
+`rolda_incidents_labeled{agent,rule,verdict}` (human labels only). Divide the
+`false_alarm` series by the first to see the false-alarm share per agent. Only
+the leader worker reports them, so read them with `max by (agent, rule)`
+(ADR 0026).
 
 ## Configuration
 
@@ -182,6 +215,7 @@ rules for coding agents, which humans can follow too).
 - [docs/STATUS.md](docs/STATUS.md): what works, what is proven, what is next
 - [docs/SPEC.md](docs/SPEC.md): the MVP plan ([Portuguese original](docs/SPEC.pt-BR.md))
 - [docs/adr/](docs/adr/README.md): architecture decisions
+- [CONTEXT.md](CONTEXT.md): the terms used in the code and the docs
 - [docs/instrumentation.md](docs/instrumentation.md): instrumenting an agent
 
 ## License
