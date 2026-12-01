@@ -1,3 +1,6 @@
+# Every change needs approval from the maintainer. Later lines are kept as-is.
+*                      @eudesgccunha
+
 # Files that can change what runs in CI, what ships in the image or which
 # code is installed. A change here deserves a careful look.
 /.github/              @eudesgccunha
