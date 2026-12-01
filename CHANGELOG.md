@@ -28,6 +28,8 @@ agent, so no threshold, false-positive rate or kappa is published.
   false alarms drift (ADR 0026).
 - `judge-eval` prints TPR and TNR with Wilson intervals and warns when the
   judge is no better than chance (ADR 0027).
+- Label source `simulator` and `export-evals --source` (default `human`), so
+  labels from simulated truth stay out of human exports (ADR 0028).
 
 ### Changed
 

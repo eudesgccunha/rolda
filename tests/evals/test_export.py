@@ -38,11 +38,16 @@ def _incident(trace_id: str, rule: str = "span_error") -> Incident:
     )
 
 
-def _label(trace_id: str, verdict: Verdict, rule: str = "span_error") -> Label:
+def _label(
+    trace_id: str,
+    verdict: Verdict,
+    rule: str = "span_error",
+    source: LabelSource = LabelSource.HUMAN,
+) -> Label:
     return Label(
         trace_id=trace_id,
         rule=rule,
-        source=LabelSource.HUMAN,
+        source=source,
         verdict=verdict,
         reason="",
         labeler="ana",
@@ -51,14 +56,16 @@ def _label(trace_id: str, verdict: Verdict, rule: str = "span_error") -> Label:
 
 
 def _world(
-    make_span: SpanFactory, verdicts: dict[str, Verdict]
+    make_span: SpanFactory,
+    verdicts: dict[str, Verdict],
+    source: LabelSource = LabelSource.HUMAN,
 ) -> tuple[InMemoryLabelStore, InMemorySpanSource]:
     incidents = InMemoryIncidentStore()
     spans = InMemorySpanSource()
     labels = InMemoryLabelStore(incidents)
     for trace_id, verdict in verdicts.items():
         asyncio.run(incidents.save(_incident(trace_id)))
-        asyncio.run(labels.upsert(_label(trace_id, verdict)))
+        asyncio.run(labels.upsert(_label(trace_id, verdict, source=source)))
         spans.add(
             make_span(
                 "root",
@@ -191,3 +198,51 @@ def test_exported_signature_has_no_error_text(make_span: SpanFactory) -> None:
 
     assert case.signature == "agent-a|span_error|tool"
     assert "boom" not in case.signature
+
+
+def test_simulator_labels_are_not_exported_by_default(
+    make_span: SpanFactory,
+) -> None:
+    labels, spans = _world(
+        make_span, {"t1": Verdict.FAILURE}, LabelSource.SIMULATOR
+    )
+
+    assert asyncio.run(build_cases(labels, spans)) == []
+
+
+def test_simulator_labels_are_exported_when_asked(
+    make_span: SpanFactory,
+) -> None:
+    labels, spans = _world(
+        make_span, {"t1": Verdict.FAILURE}, LabelSource.SIMULATOR
+    )
+
+    cases = asyncio.run(
+        build_cases(labels, spans, source=LabelSource.SIMULATOR)
+    )
+
+    assert [c.trace_id for c in cases] == ["t1"]
+
+
+def test_export_command_takes_a_source(
+    make_span: SpanFactory, tmp_path: Path
+) -> None:
+    labels, spans = _world(
+        make_span, {"t1": Verdict.FAILURE}, LabelSource.SIMULATOR
+    )
+    plain = tmp_path / "plain.jsonl"
+    simulated = tmp_path / "simulated.jsonl"
+
+    main(
+        ["export-evals", "--out", str(plain)],
+        label_store=labels,
+        span_source=spans,
+    )
+    main(
+        ["export-evals", "--out", str(simulated), "--source", "simulator"],
+        label_store=labels,
+        span_source=spans,
+    )
+
+    assert plain.read_text(encoding="utf-8") == ""
+    assert len(simulated.read_text(encoding="utf-8").splitlines()) == 1

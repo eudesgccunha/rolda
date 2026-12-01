@@ -92,6 +92,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--out", required=True, type=Path)
     export.add_argument("--force", action="store_true")
+    export.add_argument(
+        "--source",
+        default=LabelSource.HUMAN.value,
+        choices=[source.value for source in LabelSource],
+    )
     review = commands.add_parser(
         "review", help="review a trace that has no incident"
     )
@@ -440,6 +445,7 @@ def _export(
         build_cases(
             store or _default_label_store(),
             spans or _default_span_source(),
+            LabelSource(args.source),
         )
     )
     return _write_cases(args.out, cases, force=args.force)
