@@ -26,12 +26,17 @@ agent, so no threshold, false-positive rate or kappa is published.
   (ADR 0025).
 - Gauges `rolda_incidents` and `rolda_incidents_labeled`, by agent, to watch
   false alarms drift (ADR 0026).
+- `judge-eval` prints TPR and TNR with Wilson intervals and warns when the
+  judge is no better than chance (ADR 0027).
 
 ### Changed
 
 - The judge no longer returns a verdict. A reply with a `verdict` field is
   invalid and counts as `uncertain`.
 - `judge-eval` skips cases with no rule.
+- Kappa is undefined, not 1.0, when one class fills every label. `judge-eval`
+  refuses human labels with one class and counts the minimum of cases on
+  scored cases, not `uncertain` ones (ADR 0027).
 
 ## 0.1.0rc1 (pre-release)
 

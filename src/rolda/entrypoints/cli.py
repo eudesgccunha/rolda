@@ -177,6 +177,13 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
         low, high = report.kappa_ci
         print(f"kappa 95% interval: [{low:.3f}, {high:.3f}]")
     print(f"agreement: {report.agreement:.3f}")
+    for name, rate, (low, high) in (
+        ("tpr", report.tpr, report.tpr_ci),
+        ("tnr", report.tnr, report.tnr_ci),
+    ):
+        print(f"{name}: {rate:.3f} wilson 95%: [{low:.3f}, {high:.3f}]")
+    if not report.better_than_chance:
+        print("warning: tpr + tnr is 1 or less, no better than chance")
     print(f"scored: {report.scored}")
     print(f"uncertain: {report.uncertain}")
     print(f"uncertain rate: {report.uncertain_rate:.1%}")

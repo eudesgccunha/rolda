@@ -8,11 +8,13 @@ from typing import Final
 MIN_TRACES: Final = 2
 
 
-def cohen_kappa(first: Sequence[str], second: Sequence[str]) -> float:
+def cohen_kappa(first: Sequence[str], second: Sequence[str]) -> float | None:
     """Return Cohen's kappa for two equally long label sequences.
 
     1.0 is perfect agreement, 0.0 is what chance alone would give and
-    negative values mean systematic disagreement.
+    negative values mean systematic disagreement. With a single label in
+    both sequences chance agreement is already 1.0 and kappa is undefined, so
+    the result is ``None``.
     """
     if len(first) != len(second):
         msg = "sequences must have the same length"
@@ -28,7 +30,7 @@ def cohen_kappa(first: Sequence[str], second: Sequence[str]) -> float:
         total * total
     )
     if expected == 1.0:
-        return 1.0
+        return None
     return (observed - expected) / (1.0 - expected)
 
 
@@ -77,8 +79,14 @@ def bootstrap_kappa_ci(
     kappas: list[float] = []
     for _ in range(n):
         chosen = [pair for _ in traces for pair in traces[next(draws)]]
-        kappas.append(
-            cohen_kappa([a for a, _ in chosen], [b for _, b in chosen])
-        )
+        kappa = cohen_kappa([a for a, _ in chosen], [b for _, b in chosen])
+        if kappa is not None:
+            kappas.append(kappa)
+    if not kappas:
+        msg = "every resample had a single label, kappa is undefined"
+        raise ValueError(msg)
     kappas.sort()
-    return kappas[int(0.025 * n)], kappas[min(n - 1, int(0.975 * n))]
+    count = len(kappas)
+    return kappas[int(0.025 * count)], kappas[
+        min(count - 1, int(0.975 * count))
+    ]
