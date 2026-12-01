@@ -1,1 +1,8 @@
-blank_issues_enabled: true
+blank_issues_enabled: false
+contact_links:
+  - name: Question or "how do I...?"
+    url: https://github.com/eudesgccunha/rolda/discussions
+    about: Ask in Discussions, not in an issue.
+  - name: Security vulnerability
+    url: https://github.com/eudesgccunha/rolda/security/advisories/new
+    about: Report it privately. Do not open a public issue.

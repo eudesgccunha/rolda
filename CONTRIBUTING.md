@@ -32,9 +32,13 @@ uv run pytest -m integration
 
 ## How to work
 
-1. Open an issue for anything bigger than a small fix, so we agree on the
-   approach first.
-2. Branch from `develop`. Open the pull request against `develop`.
+1. Search the open and closed issues. Open an issue for anything bigger than
+   a small fix, so we agree on the approach first, and wait for a maintainer
+   to agree before you write code. Questions go to
+   [Discussions](https://github.com/eudesgccunha/rolda/discussions).
+2. Fork the repository and branch from `develop`. Open the pull request
+   against `develop`, never `main`. A maintainer approves every pull request,
+   and CI from a fork runs only after a maintainer approves it.
 3. Write the failing test first, then the smallest change that passes it.
 4. Keep pull requests small, ideally under 400 changed lines.
 5. If the change affects the architecture, a dependency or a security
@@ -54,6 +58,19 @@ uv run pytest -m integration
   delete a failing test to get CI green.
 - Ask before adding a dependency, and commit `uv.lock` with it.
 - Pin GitHub Actions and container images by digest or commit SHA.
+
+## Using AI to write a contribution
+
+AI assistance is fine. Submitting what you do not understand is not. You must
+be able to explain what your change does and how it fits the rest of the
+system, or the pull request will be closed.
+
+- Say in the pull request whether an agent wrote part of it, and which model
+  and harness.
+- Write the summary in your own words.
+- Open a pull request only for a problem you hit or for work a maintainer
+  asked for. Do not batch pull requests from a list of issues.
+- Keep issues short: one problem per issue, steps to reproduce first.
 
 ## License
 
