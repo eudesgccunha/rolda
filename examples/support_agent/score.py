@@ -17,7 +17,7 @@ EXPECTED = {
     "rate_limit": {"span_error"},
     "tool_loop": {"tool_loop"},
     "latency_outlier": {"latency_outlier", "span_latency_outlier"},
-    "token_blowup": {"token_outlier"},
+    "token_blowup": {"token_outlier", "span_token_outlier"},
 }
 
 
@@ -48,7 +48,12 @@ def main() -> None:
     healthy = [t for t, f in truth.items() if f == "healthy"]
     flagged = [t for t in healthy if found[t]]
     print(f"healthy        {len(healthy):3}  flagged={len(flagged)}")
-    for rule in ("latency_outlier", "span_latency_outlier", "token_outlier"):
+    for rule in (
+        "latency_outlier",
+        "span_latency_outlier",
+        "token_outlier",
+        "span_token_outlier",
+    ):
         total = sum(rule in r for r in found.values())
         right = sum(
             rule in found[t]

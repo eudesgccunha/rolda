@@ -14,6 +14,7 @@ from rolda.detection.baseline import (
     trace_duration_ns,
     trace_tokens,
 )
+from rolda.detection.catalog import RULE_SPECS, RuleGroup
 from rolda.detection.model import Confidence, Finding
 from rolda.detection.stats import Stats, robust_z_stats
 from rolda.traces import Operation, Span, SpanStatus, Trace
@@ -36,12 +37,12 @@ class DetectionConfig:
 
     def z_for(self, rule: str) -> float:
         """Return the z-score threshold of a rule, or the shared value."""
-        override = {
-            "latency_outlier": self.latency_z,
-            "span_latency_outlier": self.span_latency_z,
-            "token_outlier": self.token_z,
-            "span_token_outlier": self.span_token_z,
-        }.get(rule)
+        spec = RULE_SPECS.get(rule)
+        if spec is None or spec.group is not RuleGroup.OUTLIER:
+            return self.z_threshold
+        if spec.threshold is None:
+            return self.z_threshold
+        override: float | None = getattr(self, spec.threshold.field)
         return self.z_threshold if override is None else override
 
 

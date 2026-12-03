@@ -2,16 +2,14 @@
 
 from collections.abc import Sequence
 
+from rolda.detection.catalog import RULES, RuleGroup
 from rolda.detection.model import Finding
 
-PRIMARY_RULES = frozenset({"span_error", "tool_loop"})
+PRIMARY_RULES = frozenset(
+    s.name for s in RULES if s.group is RuleGroup.PRIMARY
+)
 OUTLIER_RULES = frozenset(
-    {
-        "latency_outlier",
-        "token_outlier",
-        "span_latency_outlier",
-        "span_token_outlier",
-    }
+    s.name for s in RULES if s.group is RuleGroup.OUTLIER
 )
 
 
