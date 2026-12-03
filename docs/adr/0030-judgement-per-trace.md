@@ -2,7 +2,7 @@
 
 ## Status
 
-Proposed. It updates ADR 0022.
+Accepted. It updates ADR 0022.
 
 ## Context
 

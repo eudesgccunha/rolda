@@ -3,7 +3,7 @@
 Rolda is an open source, self-hosted tool that monitors AI agent traces in
 production. Product scope is in `docs/SPEC.md`. What is built and what is
 proven is in `docs/STATUS.md`. Read both before planning a change. The terms
-used in code and docs are defined in `CONTEXT.md`: use them as written.
+used in code and docs are defined in `GLOSSARY.md`: use them as written.
 
 ## Commands
 
@@ -65,7 +65,7 @@ from a `.env` file (see Security): ask the human to run them.
 - Never delete or skip a failing test to make CI pass.
 - Do not change a detection threshold or the judge's questions because of
   simulated data. Use `rolda calibrate` with a control set of traces a human
-  confirmed benign (`CONTEXT.md`), and say how many there were.
+  confirmed benign (`GLOSSARY.md`), and say how many there were.
 - In tests, do not `from tests.conftest import ...`. Define small type
   aliases locally.
 

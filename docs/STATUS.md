@@ -1,6 +1,6 @@
 # Project status
 
-Last updated: 2026-11-30. Version: 0.1 (MVP), pre-release.
+Last updated: 2026-12-03. Version: 0.1 (MVP), pre-release.
 
 Rolda's MVP is built and tested end to end on a local stack. It has **not**
 yet been validated on traffic from a real agent. This page says what is
@@ -17,8 +17,8 @@ proven, what is not, and what is needed to close the gap.
 | Alerts (webhook, Slack, Google Chat, Teams) | Working, payloads verified against a real HTTP receiver; **not** rendered in real chat apps. Failed deliveries are retried per channel (outbox, M8a) |
 | Kubernetes manifests (Kustomize), sharding | Validated, and run on a local kind cluster with pods killed (ADR 0020). Not run on a real multi-node cluster |
 | Worker resilience (checkpoint, leader lock, whole traces, migrations, probes, metrics) | M8a implemented and verified on Docker Compose: integration tests pass and a kill test lost nothing. Not run on Kubernetes or under load |
-| Labels and eval export (JSONL) | Working |
-| Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published**. Answers fixed questions per rule, and code decides the verdict (ADR 0024). The questions are a draft. Kappa comes with a bootstrap interval (ADR 0025) |
+| Labels and eval export (JSONL) | Working. The `simulator` label source and `export-evals --source` (ADR 0028) have unit tests; migration 008 has no recorded integration run |
+| Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published**. Answers fixed questions per rule, and code decides the verdict (ADR 0024). The questions are a draft. Kappa comes with a bootstrap interval (ADR 0025). TPR and TNR, the refusal of one-class labels (ADR 0027) and the dev/test split (ADR 0029) have unit tests only |
 | Review of unflagged traces, control set, replay set | Implemented and unit tested. The PostgreSQL store and migration 007 passed their integration test on 2026-11-30 (ADR 0022). The sets are chosen per trace since ADR 0030, which has unit tests with in-memory stores only. The commands have not run on real traces |
 | Calibration (`rolda calibrate`) | Implemented and unit tested with synthetic traces. **Never run on a real agent or a real store** (ADR 0023) |
 | False-alarm gauges by agent | Implemented and unit tested. The PostgreSQL counts passed their integration test on 2026-11-30. **Not checked** on the `/metrics` of a running worker (ADR 0026) |
@@ -28,15 +28,16 @@ proven, what is not, and what is needed to close the gap.
 
 ## How each claim was checked
 
-- **Unit tests:** 456 at the last local run (2026-11-30), run on every push
-  by CI (Python 3.12).
+- **Unit tests:** 510 at the last local run (2026-12-03). CI runs them on every
+  pull request into `develop` or `main` (Python 3.12).
 - **Integration tests:** 21, against the Compose stack (ClickHouse,
   PostgreSQL, Collector). Run by hand with `uv run pytest -m integration`.
   CI does not run them. The last full run, after M8a (2026-11-27), passed all
   16 that existed then, including migrations on both databases, the
   checkpoint, the leader lock, the alert outbox and reading spans by trace id.
   A second full run on 2026-11-30, after adding the review store and the
-  drift counts, passed all 21 (migration 007 included).
+  drift counts, passed all 21 (migration 007 included). No run since migration 008 was
+  added is recorded.
 - **Static checks:** `ruff` (format and lint), `mypy --strict`, `bandit`.
 - **Kill test (2026-11-27):** a 300-session run with ground truth while the
   leader worker was killed three times. Result: 19 of 19 timeouts, 14 of 14
@@ -188,7 +189,7 @@ The plan is in [SPEC.md](SPEC.md).
 - Added after the plan: human review of traces no rule flagged, a control set
   and a replay set, `rolda calibrate`, fixed judge questions with an uncertain
   rate, a bootstrap interval for kappa and false-alarm gauges by agent
-  (ADRs 0022 to 0026).
+  (ADRs 0022 to 0030).
 
 ## Milestones
 

@@ -97,10 +97,21 @@ ANTHROPIC_API_KEY=... uv run python -m rolda.entrypoints.cli judge-eval --evals 
 ```
 
 The CLI needs the same `POSTGRES_*` and `CLICKHOUSE_*` variables as the
-worker in the environment. `judge-eval` refuses to run with fewer than 30
-labeled cases, because kappa on a small set means nothing. It prints kappa
-with a 95% bootstrap interval (`--bootstrap N`, default 1000, 0 turns it
-off) and the share of answers that were `uncertain`.
+worker in the environment.
+
+`export-evals` exports labels from one source, `human` by default. Use
+`--source` to export `judge` or `simulator` labels (ADR 0028).
+
+`judge-eval` needs at least 30 scored cases (`uncertain` answers do not
+count) and human labels of both classes, because kappa on less means nothing.
+It prints kappa with a 95% bootstrap interval (`--bootstrap N`, default 1000,
+0 turns it off), the true positive and true negative rates with 95% Wilson
+intervals, and the share of answers that were `uncertain`. It warns when the
+judge is no better than chance (ADR 0027).
+
+To tune the judge's prompt, run `judge-eval --split dev`, and report the final
+numbers from `--split test`. The split is fixed by trace id, `--dev-share`
+sets its size (default 0.5), and the minimum applies to each set (ADR 0029).
 
 ### Calibrating the rules
 
@@ -221,7 +232,7 @@ rules for coding agents, which humans can follow too).
 - [docs/STATUS.md](docs/STATUS.md): what works, what is proven, what is next
 - [docs/SPEC.md](docs/SPEC.md): the MVP plan ([Portuguese original](docs/SPEC.pt-BR.md))
 - [docs/adr/](docs/adr/README.md): architecture decisions
-- [CONTEXT.md](CONTEXT.md): the terms used in the code and the docs
+- [GLOSSARY.md](GLOSSARY.md): the terms used in the code and the docs
 - [docs/instrumentation.md](docs/instrumentation.md): instrumenting an agent
 
 ## License
