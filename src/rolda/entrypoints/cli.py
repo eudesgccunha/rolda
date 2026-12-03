@@ -23,10 +23,12 @@ from rolda.evals import (
     EvalCase,
     EvalFormatError,
     SetKind,
+    Split,
     build_cases,
     build_set,
     parse_line,
     sample_traces,
+    split_of,
     to_line,
 )
 from rolda.evals.export import trace_case
@@ -131,6 +133,10 @@ def _parser() -> argparse.ArgumentParser:
     judge_eval.add_argument("--evals", required=True, type=Path)
     judge_eval.add_argument("--min-cases", type=int, default=DEFAULT_MIN_CASES)
     judge_eval.add_argument("--bootstrap", type=_count, default=1000)
+    judge_eval.add_argument(
+        "--split", choices=[split.value for split in Split]
+    )
+    judge_eval.add_argument("--dev-share", type=_rate, default=0.5)
     return parser
 
 
@@ -166,6 +172,12 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
     try:
         # A trace with no incident has no rule for the judge to examine.
         cases = [c for c in _read_cases(args.evals) if c.rule]
+        if args.split:
+            cases = [
+                c
+                for c in cases
+                if split_of(c.trace_id, args.dev_share).value == args.split
+            ]
         report = asyncio.run(
             evaluate_judge(
                 judge or _default_judge(),
@@ -177,6 +189,8 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
     except (EvalFormatError, InsufficientCasesError, _MissingKeyError) as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
+    if args.split:
+        print(f"split: {args.split}")
     print(f"kappa: {report.kappa:.3f}")
     if report.kappa_ci is not None:
         low, high = report.kappa_ci

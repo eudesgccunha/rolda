@@ -30,6 +30,8 @@ agent, so no threshold, false-positive rate or kappa is published.
   judge is no better than chance (ADR 0027).
 - Label source `simulator` and `export-evals --source` (default `human`), so
   labels from simulated truth stay out of human exports (ADR 0028).
+- `judge-eval --split dev|test` and `--dev-share`: a fixed split of cases by
+  trace id, to tune a prompt on one set and report on the other (ADR 0029).
 
 ### Changed
 

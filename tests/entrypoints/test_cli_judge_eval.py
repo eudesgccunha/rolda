@@ -191,3 +191,54 @@ def test_a_negative_bootstrap_is_a_usage_error(tmp_path: Path) -> None:
         )
 
     assert exit_info.value.code == 2
+
+
+def _scored_count(out: str) -> int:
+    match = re.search(r"scored: (\d+)", out)
+    assert match is not None
+    return int(match.group(1))
+
+
+def test_split_keeps_only_the_cases_of_that_split(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    from rolda.evals.split import Split, split_of
+
+    evals = _write(tmp_path / "e.jsonl", 40)
+    wanted = {s: sum(split_of(f"t{i}") is s for i in range(40)) for s in Split}
+    counts = {}
+    for split in Split:
+        code = main(
+            [
+                "judge-eval",
+                "--evals",
+                str(evals),
+                "--min-cases",
+                "1",
+                "--split",
+                split.value,
+            ],
+            judge=_AlwaysFailure(),
+        )
+        out = capsys.readouterr().out
+        counts[split] = _scored_count(out)
+        assert code in (0, 1)
+        if code == 0:
+            assert f"split: {split.value}" in out
+
+    assert counts == wanted
+
+
+def test_split_option_is_off_by_default(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    evals = _write(tmp_path / "e.jsonl", 6)
+
+    main(
+        ["judge-eval", "--evals", str(evals), "--min-cases", "4"],
+        judge=_AlwaysFailure(),
+    )
+
+    out = capsys.readouterr().out
+    assert "scored: 6" in out
+    assert "split:" not in out
