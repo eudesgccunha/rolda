@@ -173,19 +173,14 @@ def load_postgres_dsn(env: Mapping[str, str]) -> str:
 
 def load_settings(env: Mapping[str, str]) -> Settings:
     """Build settings from environment variables."""
-    pg_user = quote(_required(env, "POSTGRES_USER"), safe="")
-    pg_password = quote(_required(env, "POSTGRES_PASSWORD"), safe="")
-    pg_host = env.get("ROLDA_POSTGRES_HOST", "127.0.0.1")
-    pg_port = _port(env, "ROLDA_POSTGRES_PORT", 5432)
+    postgres_dsn = load_postgres_dsn(env)
     shard_count, shard_index = _shard(env)
     return Settings(
         clickhouse_host=env.get("ROLDA_CLICKHOUSE_HOST", "127.0.0.1"),
         clickhouse_port=_port(env, "ROLDA_CLICKHOUSE_PORT", 8123),
         clickhouse_user=_required(env, "CLICKHOUSE_USER"),
         clickhouse_password=_required(env, "CLICKHOUSE_PASSWORD"),
-        postgres_dsn=(
-            f"postgresql://{pg_user}:{pg_password}@{pg_host}:{pg_port}/rolda"
-        ),
+        postgres_dsn=postgres_dsn,
         window=timedelta(
             seconds=_minimum_int(env, "ROLDA_WINDOW_SECONDS", 1, 300)
         ),

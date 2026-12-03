@@ -6,8 +6,11 @@ on ``dev``. Report the final numbers on ``test``.
 """
 
 import hashlib
+from collections.abc import Sequence
 from enum import StrEnum
 from typing import Final
+
+from rolda.evals.case import EvalCase
 
 _SCALE: Final = 2**64
 
@@ -27,3 +30,20 @@ def split_of(trace_id: str, dev_share: float = 0.5) -> Split:
     digest = hashlib.sha256(trace_id.encode("utf-8")).digest()
     position = int.from_bytes(digest[:8], "big") / _SCALE
     return Split.DEV if position < dev_share else Split.TEST
+
+
+def judged_cases(
+    cases: Sequence[EvalCase],
+    split: Split | None = None,
+    dev_share: float = 0.5,
+) -> list[EvalCase]:
+    """The cases a judge is measured on, optionally only those of one set.
+
+    A trace with no incident has no rule for the judge to examine.
+    """
+    return [
+        case
+        for case in cases
+        if case.rule
+        and (split is None or split_of(case.trace_id, dev_share) is split)
+    ]

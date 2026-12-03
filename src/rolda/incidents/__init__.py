@@ -23,6 +23,7 @@ from rolda.incidents.ports import (
     ReviewStore,
     UnknownIncidentError,
 )
+from rolda.incidents.reviewing import TraceHasIncidentError, record_review
 from rolda.incidents.reviews import ReviewVerdict, TraceReview
 
 __all__ = [
@@ -42,9 +43,11 @@ __all__ = [
     "ProbableCause",
     "ReviewStore",
     "ReviewVerdict",
+    "TraceHasIncidentError",
     "TraceReview",
     "UnknownIncidentError",
     "agent_of",
     "order_key",
     "probable_cause",
+    "record_review",
 ]

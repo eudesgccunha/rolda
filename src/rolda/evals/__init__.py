@@ -10,7 +10,7 @@ from rolda.evals.case import (
 from rolda.evals.export import build_cases
 from rolda.evals.sampling import sample_traces
 from rolda.evals.sets import ExportSet, SetKind, build_set
-from rolda.evals.split import Split, split_of
+from rolda.evals.split import Split, judged_cases, split_of
 from rolda.evals.standing import TraceStanding, trace_standing
 
 __all__ = [
@@ -23,6 +23,7 @@ __all__ = [
     "TraceStanding",
     "build_cases",
     "build_set",
+    "judged_cases",
     "parse_line",
     "sample_traces",
     "split_of",

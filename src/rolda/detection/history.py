@@ -11,6 +11,11 @@ from datetime import UTC, datetime, timedelta
 from rolda.detection.baseline import Baseline, BaselineSamples
 from rolda.traces import SpanSource, build_traces
 
+# What the worker and calibrate use to build a baseline.
+BASELINE_SPAN = timedelta(days=7)
+BASELINE_SLICE = timedelta(minutes=15)
+BASELINE_LAG = timedelta(minutes=10)
+
 
 def _floor(moment: datetime, size: timedelta) -> datetime:
     step = int(size.total_seconds())
@@ -26,9 +31,9 @@ class BaselineHistory:
         self,
         source: SpanSource,
         *,
-        span: timedelta,
-        slice_size: timedelta,
-        lag: timedelta,
+        span: timedelta = BASELINE_SPAN,
+        slice_size: timedelta = BASELINE_SLICE,
+        lag: timedelta = BASELINE_LAG,
     ) -> None:
         self._source = source
         self._span = span

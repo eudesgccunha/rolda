@@ -18,7 +18,6 @@ from rolda.detection.calibrate import (
 )
 from rolda.detection.history import BaselineHistory
 from rolda.entrypoints.settings import SettingsError
-from rolda.entrypoints.worker import WorkerConfig
 from rolda.evals import (
     EvalCase,
     EvalFormatError,
@@ -28,9 +27,9 @@ from rolda.evals import (
     TraceStanding,
     build_cases,
     build_set,
+    judged_cases,
     parse_line,
     sample_traces,
-    split_of,
     to_line,
 )
 from rolda.evals.export import trace_case
@@ -41,8 +40,10 @@ from rolda.incidents import (
     LabelStore,
     ReviewStore,
     ReviewVerdict,
+    TraceHasIncidentError,
     TraceReview,
     UnknownIncidentError,
+    record_review,
 )
 from rolda.judge import Judge, Verdict
 from rolda.judge.evaluate import (
@@ -172,14 +173,8 @@ def _read_cases(path: Path) -> list[EvalCase]:
 
 def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
     try:
-        # A trace with no incident has no rule for the judge to examine.
-        cases = [c for c in _read_cases(args.evals) if c.rule]
-        if args.split:
-            cases = [
-                c
-                for c in cases
-                if split_of(c.trace_id, args.dev_share).value == args.split
-            ]
+        split = Split(args.split) if args.split else None
+        cases = judged_cases(_read_cases(args.evals), split, args.dev_share)
         report = asyncio.run(
             evaluate_judge(
                 judge or _default_judge(),
@@ -270,23 +265,31 @@ def _review(
     reviews: ReviewStore | None,
     clock: Callable[[], datetime],
 ) -> int:
-    if asyncio.run(
-        (incidents or _default_incident_store()).for_trace(args.trace_id)
-    ):
-        print(
-            f"error: trace {args.trace_id} has an incident; use 'label'",
-            file=sys.stderr,
-        )
-        return 1
     review = TraceReview(
         trace_id=args.trace_id,
         verdict=ReviewVerdict(args.verdict),
         reviewer=args.reviewer,
         reviewed_at=clock(),
     )
-    asyncio.run((reviews or _default_review_store()).upsert(review))
+    try:
+        asyncio.run(_record(review, incidents, reviews))
+    except TraceHasIncidentError as exc:
+        print(f"error: {exc}; use 'label'", file=sys.stderr)
+        return 1
     print(f"reviewed {review.trace_id}: {args.verdict}")
     return 0
+
+
+async def _record(
+    review: TraceReview,
+    incidents: IncidentStore | None,
+    reviews: ReviewStore | None,
+) -> None:
+    await record_review(
+        incidents or _default_incident_store(),
+        reviews or _default_review_store(),
+        review,
+    )
 
 
 async def _sample_report(
@@ -400,13 +403,7 @@ async def _calibrate_report(
     replay = None
     if args.replay is not None:
         replay, _ = await _traces_of(spans, args.replay, expected="incident")
-    worker = WorkerConfig()
-    baseline = await BaselineHistory(
-        spans,
-        span=worker.baseline_span,
-        slice_size=worker.baseline_slice,
-        lag=worker.lag,
-    ).refresh(now)
+    baseline = await BaselineHistory(spans).refresh(now)
     report = calibrate(
         benign=benign,
         baseline=baseline,
