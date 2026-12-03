@@ -8,7 +8,7 @@ from rolda.detection import (
     Baseline,
     DetectionConfig,
     default_rules,
-    suppress_redundant,
+    detect,
 )
 from rolda.detection.calibrate import (
     InsufficientControlError,
@@ -75,14 +75,7 @@ def _flagged(
     config: DetectionConfig, baseline: Baseline, traces: list[Trace]
 ) -> int:
     rules = default_rules(config)
-    return sum(
-        bool(
-            suppress_redundant(
-                [f for r in rules for f in r.evaluate(t, baseline)]
-            )
-        )
-        for t in traces
-    )
+    return sum(bool(detect(t, baseline, rules)) for t in traces)
 
 
 def _benign(make_span: SpanFactory, **odd: int) -> list[Trace]:
