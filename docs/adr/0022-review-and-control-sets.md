@@ -39,7 +39,7 @@ show a failure the rules missed.
 - `rolda judge-eval` skips cases with no rule, because the judge examines a
   rule's finding and there is none.
 - The three levels of "benign" (confirmed, presumed, unknown) are defined in
-  `CONTEXT.md`.
+  `GLOSSARY.md`.
 
 ## Consequences
 
