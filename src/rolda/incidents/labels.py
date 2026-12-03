@@ -12,6 +12,7 @@ class LabelSource(StrEnum):
 
     HUMAN = "human"
     JUDGE = "judge"
+    SIMULATOR = "simulator"
 
 
 @dataclass(frozen=True, slots=True)

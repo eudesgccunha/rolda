@@ -49,13 +49,17 @@ def trace_case(
     )
 
 
-async def build_cases(labels: LabelStore, spans: SpanSource) -> list[EvalCase]:
-    """Return one case per human label that is a failure or a false alarm.
+async def build_cases(
+    labels: LabelStore,
+    spans: SpanSource,
+    source: LabelSource = LabelSource.HUMAN,
+) -> list[EvalCase]:
+    """Return one case per ``source`` label that is a failure or a false alarm.
 
     Uncertain labels are left out. Traces whose spans are gone are skipped.
     """
     cases: list[EvalCase] = []
-    for incident, label in await labels.labeled(LabelSource.HUMAN):
+    for incident, label in await labels.labeled(source):
         expected = _EXPECTED.get(label.verdict)
         if expected is None:
             continue

@@ -46,7 +46,8 @@ through the same environment variables as the worker:
   several z-score thresholds. It writes nothing and sends no alerts.
 - `label_from_truth.py TRUTH.jsonl`: labels incidents from the truth. These
   are **not** human labels: use them to test the plumbing, not to measure
-  the judge.
+  the judge. They have source `simulator`; `export-evals --source simulator`
+  exports them, and a plain `export-evals` does not.
 
 ## Kill test
 

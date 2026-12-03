@@ -92,6 +92,11 @@ def _parser() -> argparse.ArgumentParser:
     )
     export.add_argument("--out", required=True, type=Path)
     export.add_argument("--force", action="store_true")
+    export.add_argument(
+        "--source",
+        default=LabelSource.HUMAN.value,
+        choices=[source.value for source in LabelSource],
+    )
     review = commands.add_parser(
         "review", help="review a trace that has no incident"
     )
@@ -177,6 +182,13 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
         low, high = report.kappa_ci
         print(f"kappa 95% interval: [{low:.3f}, {high:.3f}]")
     print(f"agreement: {report.agreement:.3f}")
+    for name, rate, (low, high) in (
+        ("tpr", report.tpr, report.tpr_ci),
+        ("tnr", report.tnr, report.tnr_ci),
+    ):
+        print(f"{name}: {rate:.3f} wilson 95%: [{low:.3f}, {high:.3f}]")
+    if not report.better_than_chance:
+        print("warning: tpr + tnr is 1 or less, no better than chance")
     print(f"scored: {report.scored}")
     print(f"uncertain: {report.uncertain}")
     print(f"uncertain rate: {report.uncertain_rate:.1%}")
@@ -433,6 +445,7 @@ def _export(
         build_cases(
             store or _default_label_store(),
             spans or _default_span_source(),
+            LabelSource(args.source),
         )
     )
     return _write_cases(args.out, cases, force=args.force)

@@ -12,6 +12,7 @@ from rolda.judge.evaluate import (
     evaluate_judge,
 )
 from rolda.judge.kappa import bootstrap_kappa_ci, cohen_kappa
+from rolda.judge.wilson import wilson_interval
 
 
 def test_perfect_agreement_is_one() -> None:
@@ -36,11 +37,11 @@ def test_known_value() -> None:
 
 
 def test_systematic_disagreement_is_negative() -> None:
-    assert cohen_kappa(["a", "b"], ["b", "a"]) < 0
+    assert cohen_kappa(["a", "b"], ["b", "a"]) == pytest.approx(-1.0)
 
 
-def test_single_label_everywhere_counts_as_agreement() -> None:
-    assert cohen_kappa(["a", "a"], ["a", "a"]) == 1.0
+def test_single_label_everywhere_has_no_kappa() -> None:
+    assert cohen_kappa(["a", "a"], ["a", "a"]) is None
 
 
 def test_empty_or_unequal_input_is_an_error() -> None:
@@ -112,6 +113,7 @@ def test_report_scores_agreement_and_counts_uncertain() -> None:
     assert report.agreement == pytest.approx(0.8)
     assert report.confusion[("failure", "failure")] == 2
     assert report.confusion[("false_alarm", "failure")] == 1
+    assert report.kappa is not None
     assert 0 < report.kappa < 1
 
 
@@ -125,7 +127,7 @@ def test_uncertain_rate_is_the_share_of_abstentions() -> None:
     }
 
     report = asyncio.run(
-        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=4)
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=2)
     )
 
     assert report.uncertain_rate == pytest.approx(0.5)
@@ -167,7 +169,9 @@ def test_the_interval_contains_the_point_estimate() -> None:
 
     low, high = bootstrap_kappa_ci(human, machine, groups, n=500)
 
-    assert low <= cohen_kappa(human, machine) <= high
+    point = cohen_kappa(human, machine)
+    assert point is not None
+    assert low <= point <= high
     assert -1.0 <= low < high <= 1.0
 
 
@@ -259,3 +263,70 @@ def test_the_report_has_no_interval_with_a_single_trace() -> None:
     )
 
     assert report.kappa_ci is None
+
+
+def test_a_judge_that_always_says_failure_on_only_failures_is_refused() -> (
+    None
+):
+    cases = [_case(f"t{i}", "failure") for i in range(30)]
+    answers = {c.trace_id: Verdict.FAILURE for c in cases}
+
+    with pytest.raises(InsufficientCasesError, match="both classes"):
+        asyncio.run(evaluate_judge(_ScriptedJudge(answers), cases))
+
+
+def test_min_cases_counts_scored_cases_not_uncertain_ones() -> None:
+    cases = _cases(30)
+    answers = {c.trace_id: Verdict.UNCERTAIN for c in cases}
+    answers["t0"] = Verdict.FAILURE
+
+    with pytest.raises(InsufficientCasesError, match="30"):
+        asyncio.run(evaluate_judge(_ScriptedJudge(answers), cases))
+
+
+def test_report_has_tpr_and_tnr_with_failure_as_positive() -> None:
+    cases = _cases(8)  # t0,t2,t4,t6 failure; t1,t3,t5,t7 false_alarm
+    answers = {
+        "t0": Verdict.FAILURE,
+        "t1": Verdict.FALSE_ALARM,
+        "t2": Verdict.FAILURE,
+        "t3": Verdict.FALSE_ALARM,
+        "t4": Verdict.FAILURE,
+        "t5": Verdict.FALSE_ALARM,
+        "t6": Verdict.FALSE_ALARM,
+        "t7": Verdict.FAILURE,
+    }
+
+    report = asyncio.run(
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=8)
+    )
+
+    assert report.tpr == pytest.approx(0.75)
+    assert report.tnr == pytest.approx(0.75)
+    assert report.tpr_ci == wilson_interval(3, 4)
+    assert report.tnr_ci == wilson_interval(3, 4)
+    assert report.better_than_chance
+
+
+def test_a_judge_no_better_than_chance_is_flagged() -> None:
+    cases = _cases(8)
+    answers = {c.trace_id: Verdict.FAILURE for c in cases}
+
+    report = asyncio.run(
+        evaluate_judge(_ScriptedJudge(answers), cases, min_cases=8)
+    )
+
+    assert report.tpr == 1.0
+    assert report.tnr == 0.0
+    assert not report.better_than_chance
+
+
+def test_wilson_interval_known_values() -> None:
+    assert wilson_interval(0, 10) == pytest.approx((0.0, 0.2775), abs=1e-3)
+    assert wilson_interval(10, 10) == pytest.approx((0.7225, 1.0), abs=1e-3)
+    assert wilson_interval(5, 10) == pytest.approx((0.2366, 0.7634), abs=1e-3)
+
+
+def test_wilson_interval_needs_a_positive_total() -> None:
+    with pytest.raises(ValueError, match="above 0"):
+        wilson_interval(0, 0)

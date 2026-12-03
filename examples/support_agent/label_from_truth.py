@@ -4,9 +4,10 @@ Usage: label_from_truth.py TRUTH.jsonl  (needs POSTGRES_USER/PASSWORD)
 
 Every incident on a session with an injected fault becomes `failure`. An
 incident on a healthy session becomes `false_alarm`. The labeler is
-`simulator-truth`. These are NOT human labels: a judge scored against them
-measures the simulator, not real agreement. Use them to prove that the
-judge call, schema and parser work end to end.
+`simulator-truth`, with source `simulator`. These are NOT human labels: a
+judge scored against them measures the simulator, not real agreement. Use
+them to prove that the judge call, schema and parser work end to end.
+Export them with `rolda export-evals --source simulator`.
 """
 
 import asyncio
@@ -56,7 +57,7 @@ async def main() -> None:
             Label(
                 trace_id=trace_id,
                 rule=rule,
-                source=LabelSource.HUMAN,
+                source=LabelSource.SIMULATOR,
                 verdict=verdict,
                 reason=f"simulator fault: {truth[trace_id]}",
                 labeler=LABELER,
