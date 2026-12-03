@@ -31,6 +31,7 @@
 | [0027](0027-judge-rates-and-undefined-kappa.md) | TPR and TNR, and kappa undefined for one class |
 | [0028](0028-simulator-label-source.md) | A label source for simulated truth |
 | [0029](0029-dev-test-split.md) | A dev and test split of eval cases, by trace |
+| [0030](0030-judgement-per-trace.md) | Human judgement is decided per trace |
 
 Add a new record as `NNNN-title.md` when a decision changes the architecture,
 a dependency or a security property.

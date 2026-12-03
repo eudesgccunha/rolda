@@ -29,15 +29,27 @@ A trace is benign when the agent did nothing wrong in it. Rolda knows this at
 three levels of certainty. Never mix them.
 
 **Confirmed benign**
-: A trace with an incident that a human labeled `false_alarm`, or a trace that
-a human reviewed and marked clean.
+: A trace that a human judged as a whole to have no failure: every one of its
+incidents is labeled `false_alarm`, or it has no incident and a human reviewed
+it and marked it clean. Never a confirmed failure.
 
 **Presumed benign**
 : A trace with no incident and no human review. It may hide a failure that no
 rule caught, so it only gives an upper bound.
 
 **Unknown**
-: Every other trace: with an incident not yet labeled, or labeled `uncertain`.
+: Every trace that is not confirmed benign, presumed benign or a confirmed
+failure. For example, one with an incident not yet labeled or labeled
+`uncertain`, even if it was reviewed clean before that incident appeared.
+
+**Confirmed failure**
+: A trace with at least one incident that a human labeled `failure`, or a trace
+that a human reviewed as `missed_failure`. Other labels on the same trace do
+not cancel it.
+
+**Trace standing**
+: What human judgement says about a whole trace: confirmed failure, confirmed
+benign, presumed benign or unknown. A trace has exactly one.
 
 ## Measurement
 
@@ -50,8 +62,8 @@ meet it.
 tune thresholds. It measures the false-positive rate.
 
 **Replay set**
-: A fixed set of traces with a human `failure` label. It measures how many
-known failures the rules still catch.
+: A fixed set of confirmed failures. It measures how many of these traces the
+rules still flag.
 
 **Drift**
 : A change in how often an agent's incidents are false alarms. Watched by
