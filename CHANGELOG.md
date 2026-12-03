@@ -38,6 +38,11 @@ agent, so no threshold, false-positive rate or kappa is published.
 - The judge no longer returns a verdict. A reply with a `verdict` field is
   invalid and counts as `uncertain`.
 - `judge-eval` skips cases with no rule.
+- `export-set` chooses whole traces: a trace with any human `failure` label
+  is only in the replay set, and a trace is in the control set only when it is
+  confirmed benign. It prints the number of traces included and excluded.
+  Export control and replay files again: older ones may hold a trace in both
+  (ADR 0030).
 - Kappa is undefined, not 1.0, when one class fills every label. `judge-eval`
   refuses human labels with one class and counts the minimum of cases on
   scored cases, not `uncertain` ones (ADR 0027).

@@ -116,6 +116,12 @@ $CLI export-set --kind replay  --out replay.jsonl
 $CLI calibrate --control control.jsonl --replay replay.jsonl --target 0.05
 ```
 
+`export-set` chooses whole traces. A trace with any `failure` label, or a
+`missed_failure` review, goes only to the replay set. A trace goes to the
+control set only if every incident is labeled `false_alarm`, or it has no
+incident and was reviewed `clean` (ADR 0030). The command prints how many
+traces it included and left out.
+
 `calibrate` prints the environment variables to set and never changes
 anything itself. It needs at least 30 confirmed benign traces, shows an upper
 bound for the false-positive rate (a small set gives a wide one), and shows
