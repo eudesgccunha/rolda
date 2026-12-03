@@ -11,6 +11,7 @@ from rolda.evals.export import build_cases
 from rolda.evals.sampling import sample_traces
 from rolda.evals.sets import SetKind, build_set
 from rolda.evals.split import Split, split_of
+from rolda.evals.standing import TraceStanding, trace_standing
 
 __all__ = [
     "EvalCase",
@@ -18,10 +19,12 @@ __all__ = [
     "EvalSpan",
     "SetKind",
     "Split",
+    "TraceStanding",
     "build_cases",
     "build_set",
     "parse_line",
     "sample_traces",
     "split_of",
     "to_line",
+    "trace_standing",
 ]
