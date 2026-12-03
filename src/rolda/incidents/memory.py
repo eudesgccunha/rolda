@@ -56,7 +56,8 @@ class InMemoryIncidentStore:
     ) -> Sequence[PendingDelivery]:
         """Return deliveries that are due for another attempt."""
         now = self._clock()
-        due: list[PendingDelivery] = []
+        due: list[tuple[tuple[bool, datetime, datetime], PendingDelivery]]
+        due = []
         for (trace_id, rule, channel), delivery in self._deliveries.items():
             if delivery.delivered or delivery.attempts >= max_attempts:
                 continue
@@ -66,8 +67,16 @@ class InMemoryIncidentStore:
             ):
                 continue
             incident = self._items[(trace_id, rule)]
-            due.append(PendingDelivery(incident, channel, delivery.attempts))
-        return due[:limit]
+            # As the SQL does: never tried first, then the oldest attempt.
+            order = (
+                delivery.last_attempt is not None,
+                delivery.last_attempt or incident.detected_at,
+                incident.detected_at,
+            )
+            item = PendingDelivery(incident, channel, delivery.attempts)
+            due.append((order, item))
+        due.sort(key=lambda pair: pair[0])
+        return [item for _, item in due[:limit]]
 
     async def mark_delivery(
         self, trace_id: str, rule: str, channel: str, *, delivered: bool
