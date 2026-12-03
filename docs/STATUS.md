@@ -19,7 +19,7 @@ proven, what is not, and what is needed to close the gap.
 | Worker resilience (checkpoint, leader lock, whole traces, migrations, probes, metrics) | M8a implemented and verified on Docker Compose: integration tests pass and a kill test lost nothing. Not run on Kubernetes or under load |
 | Labels and eval export (JSONL) | Working |
 | Judge adapter (Anthropic) and kappa measurement | Implemented and tested against a fake API; **never run against the real API**; **no kappa published**. Answers fixed questions per rule, and code decides the verdict (ADR 0024). The questions are a draft. Kappa comes with a bootstrap interval (ADR 0025) |
-| Review of unflagged traces, control set, replay set | Implemented and unit tested. The PostgreSQL store and migration 007 passed their integration test on 2026-11-30 (ADR 0022). The commands have not run on real traces |
+| Review of unflagged traces, control set, replay set | Implemented and unit tested. The PostgreSQL store and migration 007 passed their integration test on 2026-11-30 (ADR 0022). The sets are chosen per trace since ADR 0030, which has unit tests with in-memory stores only. The commands have not run on real traces |
 | Calibration (`rolda calibrate`) | Implemented and unit tested with synthetic traces. **Never run on a real agent or a real store** (ADR 0023) |
 | False-alarm gauges by agent | Implemented and unit tested. The PostgreSQL counts passed their integration test on 2026-11-30. **Not checked** on the `/metrics` of a running worker (ADR 0026) |
 | HTTP API (bearer token) | Working, verified on the real stores |

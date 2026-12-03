@@ -22,8 +22,10 @@ from rolda.entrypoints.worker import WorkerConfig
 from rolda.evals import (
     EvalCase,
     EvalFormatError,
+    ExportSet,
     SetKind,
     Split,
+    TraceStanding,
     build_cases,
     build_set,
     parse_line,
@@ -467,19 +469,42 @@ def _export(
 
 def _export_set(
     args: argparse.Namespace,
+    incidents: IncidentStore | None,
     store: LabelStore | None,
     reviews: ReviewStore | None,
     spans: SpanSource | None,
 ) -> int:
-    cases = asyncio.run(
+    kind = SetKind(args.kind)
+    result = asyncio.run(
         build_set(
-            SetKind(args.kind),
+            kind,
+            incidents or _default_incident_store(),
             store or _default_label_store(),
             reviews or _default_review_store(),
             spans or _default_span_source(),
         )
     )
-    return _write_cases(args.out, cases, force=args.force)
+    code = _write_cases(args.out, list(result.cases), force=args.force)
+    if code == 0:
+        print(_set_summary(kind, result))
+    return code
+
+
+def _set_summary(kind: SetKind, result: ExportSet) -> str:
+    """Counts only: the output never names a trace."""
+    other = (
+        TraceStanding.CONFIRMED_FAILURE
+        if kind is SetKind.CONTROL
+        else TraceStanding.CONFIRMED_BENIGN
+    )
+    excluded = ", ".join(
+        f"{result.excluded.get(s, 0)} {s.value.replace('_', ' ')}"
+        for s in (other, TraceStanding.UNKNOWN)
+    )
+    return (
+        f"traces: {result.included} included; excluded: {excluded}; "
+        f"{result.without_spans} without spans"
+    )
 
 
 def _write_cases(out: Path, cases: list[EvalCase], *, force: bool) -> int:
@@ -521,7 +546,13 @@ def main(
         if args.command == "calibrate":
             return _calibrate(args, span_source, detection, clock)
         if args.command == "export-set":
-            return _export_set(args, label_store, review_store, span_source)
+            return _export_set(
+                args,
+                incident_store,
+                label_store,
+                review_store,
+                span_source,
+            )
         if args.command == "judge-eval":
             return _judge_eval(args, judge)
         return _export(args, label_store, span_source)

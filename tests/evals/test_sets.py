@@ -90,10 +90,14 @@ class _World:
         )
 
     def build(self, kind: SetKind) -> dict[str, tuple[str, str, str]]:
-        cases = asyncio.run(
-            build_set(kind, self.labels, self.reviews, self.spans)
+        result = asyncio.run(
+            build_set(
+                kind, self.incidents, self.labels, self.reviews, self.spans
+            )
         )
-        return {c.trace_id: (c.rule, c.label, c.expected) for c in cases}
+        return {
+            c.trace_id: (c.rule, c.label, c.expected) for c in result.cases
+        }
 
 
 @pytest.fixture
@@ -146,6 +150,7 @@ def test_export_set_command_writes_a_private_file(
 
     code = main(
         ["export-set", "--kind", "control", "--out", str(out)],
+        incident_store=world.incidents,
         label_store=world.labels,
         review_store=world.reviews,
         span_source=world.spans,
@@ -167,6 +172,7 @@ def test_export_set_command_refuses_to_overwrite(
 
     code = main(
         ["export-set", "--kind", "replay", "--out", str(out)],
+        incident_store=world.incidents,
         label_store=world.labels,
         review_store=world.reviews,
         span_source=world.spans,
