@@ -1,6 +1,7 @@
 """Tests for dropping redundant outlier findings."""
 
-from rolda.detection import Finding, suppress_redundant
+from rolda.detection import Finding
+from rolda.detection.suppress import suppress_redundant
 
 
 def _finding(rule: str) -> Finding:

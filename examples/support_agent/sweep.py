@@ -19,7 +19,7 @@ from rolda.detection import (
     Baseline,
     DetectionConfig,
     default_rules,
-    suppress_redundant,
+    detect,
 )
 from rolda.entrypoints.settings import load_settings
 from rolda.traces import build_traces
@@ -71,9 +71,7 @@ async def main() -> None:
         rules = default_rules(config)
         found: dict[str, set[str]] = defaultdict(set)
         for trace in traces:
-            findings = suppress_redundant(
-                [f for r in rules for f in r.evaluate(trace, baseline)]
-            )
+            findings = detect(trace, baseline, rules)
             found[trace.trace_id] = {f.rule for f in findings}
         row = []
         for fault in ("latency_outlier", "token_blowup"):

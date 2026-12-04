@@ -10,7 +10,7 @@ from typing import Protocol
 
 from rolda.alerts import Alert, AlertDeliveryError, Alerter
 from rolda.checkpoints import CheckpointStore, Leadership
-from rolda.detection import Baseline, Rule, suppress_redundant
+from rolda.detection import Baseline, Rule, detect
 from rolda.detection.history import BaselineHistory
 from rolda.entrypoints.settings import Settings
 from rolda.incidents import (
@@ -284,14 +284,7 @@ class Worker:
     def _incidents_for(
         self, trace: Trace, baseline: Baseline
     ) -> Iterator[tuple[Incident, str]]:
-        findings = suppress_redundant(
-            [
-                finding
-                for rule in self._rules
-                for finding in rule.evaluate(trace, baseline)
-            ]
-        )
-        for finding in findings:
+        for finding in detect(trace, baseline, self._rules):
             cause = probable_cause(trace, finding)
             incident = Incident(
                 trace_id=finding.trace_id,

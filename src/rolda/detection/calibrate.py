@@ -11,8 +11,8 @@ from collections.abc import Sequence
 from dataclasses import dataclass, replace
 
 from rolda.detection.baseline import Baseline
+from rolda.detection.evaluate import detect
 from rolda.detection.rules import DetectionConfig, default_rules
-from rolda.detection.suppress import suppress_redundant
 from rolda.traces import Trace
 
 MIN_CONTROL_TRACES = 30
@@ -123,9 +123,7 @@ def _scan(
     by_rule: dict[str, int] = {}
     flagged = 0
     for trace in traces:
-        findings = suppress_redundant(
-            [f for rule in rules for f in rule.evaluate(trace, baseline)]
-        )
+        findings = detect(trace, baseline, rules)
         if findings:
             flagged += 1
         for name in {f.rule for f in findings}:

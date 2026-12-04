@@ -9,6 +9,17 @@ is a glossary only. Decisions live in `docs/adr/`.
 : One run of an agent, made of spans that share a trace id. The unit that
 rules score and that incidents point at.
 
+**Rule**
+: A deterministic check that reads one trace and the agent's baseline and
+reports findings.
+
+**Finding**
+: Suspicious behaviour that a rule reports on one trace, before it is stored.
+
+**Suppression**
+: Dropping the outlier findings of a trace that has an error or a loop,
+because that already explains them.
+
 **Incident**
 : A finding by one rule on one trace. Unique per trace and rule.
 
