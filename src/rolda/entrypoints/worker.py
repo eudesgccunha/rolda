@@ -8,7 +8,8 @@ from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from typing import Protocol
 
-from rolda.alerts import Alert, AlertDeliveryError, Alerter
+from rolda.alerts import Alerter
+from rolda.alerts.delivery import AlertDelivery
 from rolda.checkpoints import CheckpointStore, Leadership
 from rolda.detection import Baseline, Rule, detect
 from rolda.detection.history import BaselineHistory
@@ -20,7 +21,6 @@ from rolda.incidents import (
     IncidentStore,
     probable_cause,
 )
-from rolda.incidents.cause import hypothesis_for
 from rolda.incidents.stats import fold_agents
 from rolda.observability import Metrics
 from rolda.traces import SpanSource, Trace, build_traces
@@ -153,8 +153,13 @@ class Worker:
         self._rules = rules
         self._config = config
         self._clock = clock
-        self._alerters = alerters
-        self._outbox = outbox
+        self._alerts = AlertDelivery(
+            alerters,
+            outbox,
+            metrics,
+            max_attempts=config.alert_max_attempts,
+            backoff=config.alert_backoff,
+        )
         self._metrics = metrics
         self._stats = stats
         self._drift_at: datetime | None = None
@@ -175,7 +180,7 @@ class Worker:
         the store keeps one incident per trace and rule.
         """
         began = time.monotonic()
-        await self._deliver_pending()
+        await self._alerts.retry_pending()
         lag = self._config.lag
         seen = await self._source.spans_between(start - lag, end)
         # Judge whole traces: spans that started before this window count too.
@@ -190,11 +195,12 @@ class Worker:
         findings = 0
         new = 0
         for trace in traces:
-            for incident, hypothesis in self._incidents_for(trace, baseline):
+            for incident in self._incidents_for(trace, baseline):
                 findings += 1
-                if await self._store.save(incident, self._channel_names()):
+                channels = self._alerts.channel_names()
+                if await self._store.save(incident, channels):
                     new += 1
-                    await self._notify(Alert(incident, hypothesis))
+                    await self._alerts.notify(incident)
         await self._refresh_drift()
         if self._metrics is not None:
             self._metrics.set(
@@ -283,10 +289,10 @@ class Worker:
 
     def _incidents_for(
         self, trace: Trace, baseline: Baseline
-    ) -> Iterator[tuple[Incident, str]]:
+    ) -> Iterator[Incident]:
         for finding in detect(trace, baseline, self._rules):
             cause = probable_cause(trace, finding)
-            incident = Incident(
+            yield Incident(
                 trace_id=finding.trace_id,
                 rule=finding.rule,
                 span_id=finding.span_id,
@@ -296,72 +302,6 @@ class Worker:
                 path=cause.path,
                 detected_at=self._clock(),
             )
-            yield incident, cause.hypothesis
-
-    def _channel_names(self) -> list[str]:
-        """Channels to queue for a new incident. None without an outbox."""
-        if self._outbox is None:
-            return []
-        return [alerter.name for alerter in self._alerters]
-
-    async def _notify(self, alert: Alert) -> None:
-        for alerter in self._alerters:
-            await self._send(alerter, alert)
-
-    async def _send(self, alerter: Alerter, alert: Alert) -> None:
-        incident = alert.incident
-        try:
-            await alerter.send(alert)
-        except AlertDeliveryError:
-            logger.exception(
-                "alert delivery failed for trace %s", incident.trace_id
-            )
-            delivered = False
-        else:
-            delivered = True
-        if self._metrics is not None:
-            self._metrics.inc(
-                "rolda_worker_alerts_total",
-                {
-                    "channel": alerter.name,
-                    "result": "ok" if delivered else "error",
-                },
-            )
-        if self._outbox is not None:
-            await self._outbox.mark_delivery(
-                incident.trace_id,
-                incident.rule,
-                alerter.name,
-                delivered=delivered,
-            )
-
-    async def _deliver_pending(self) -> None:
-        """Retry alerts that failed before, one channel at a time."""
-        if self._outbox is None:
-            return
-        pending = await self._outbox.pending(
-            limit=50,
-            max_attempts=self._config.alert_max_attempts,
-            backoff=self._config.alert_backoff,
-        )
-        by_name = {alerter.name: alerter for alerter in self._alerters}
-        for delivery in pending:
-            incident = delivery.incident
-            alerter = by_name.get(delivery.channel)
-            if alerter is None:
-                # The channel was removed from the configuration. Count the
-                # attempt so the delivery is dropped after the maximum.
-                await self._outbox.mark_delivery(
-                    incident.trace_id,
-                    incident.rule,
-                    delivery.channel,
-                    delivered=False,
-                )
-                continue
-            hypothesis = hypothesis_for(
-                incident.rule, incident.path, incident.evidence
-            )
-            await self._send(alerter, Alert(incident, hypothesis))
 
 
 class WindowRunner(Protocol):
