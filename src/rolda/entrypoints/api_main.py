@@ -5,11 +5,11 @@ import os
 import sys
 
 import uvicorn
-from psycopg_pool import AsyncConnectionPool
 
 from rolda.adapters.clickhouse import ClickHouseSpanSource
 from rolda.adapters.health import clickhouse_check, postgres_check
 from rolda.adapters.postgres import PostgresIncidentStore, PostgresLabelStore
+from rolda.entrypoints import wiring
 from rolda.entrypoints.api import create_app
 from rolda.entrypoints.settings import (
     SettingsError,
@@ -27,12 +27,7 @@ def main() -> None:
     except SettingsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
-    pool = AsyncConnectionPool(
-        settings.postgres_dsn,
-        min_size=1,
-        max_size=settings.postgres_pool_size,
-        open=False,
-    )
+    pool = wiring.postgres_pool(settings)
     app = create_app(
         incidents=PostgresIncidentStore(settings.postgres_dsn, pool),
         labels=PostgresLabelStore(settings.postgres_dsn, pool),

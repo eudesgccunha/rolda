@@ -17,6 +17,7 @@ from rolda.detection.calibrate import (
     wilson_upper,
 )
 from rolda.detection.history import BaselineHistory
+from rolda.entrypoints import wiring
 from rolda.entrypoints.settings import SettingsError
 from rolda.evals import (
     EvalCase,
@@ -208,34 +209,6 @@ def _judge_eval(args: argparse.Namespace, judge: Judge | None) -> int:
     return 0
 
 
-def _default_label_store() -> LabelStore:
-    from rolda.adapters.postgres import PostgresLabelStore
-    from rolda.entrypoints.settings import load_postgres_dsn
-
-    return PostgresLabelStore(load_postgres_dsn(os.environ))
-
-
-def _default_incident_store() -> IncidentStore:
-    from rolda.adapters.postgres import PostgresIncidentStore
-    from rolda.entrypoints.settings import load_postgres_dsn
-
-    return PostgresIncidentStore(load_postgres_dsn(os.environ))
-
-
-def _default_review_store() -> ReviewStore:
-    from rolda.adapters.postgres import PostgresReviewStore
-    from rolda.entrypoints.settings import load_postgres_dsn
-
-    return PostgresReviewStore(load_postgres_dsn(os.environ))
-
-
-def _default_span_source() -> SpanSource:
-    from rolda.adapters.clickhouse import ClickHouseSpanSource
-    from rolda.entrypoints.settings import load_settings
-
-    return ClickHouseSpanSource(load_settings(os.environ))
-
-
 def _label(
     args: argparse.Namespace,
     store: LabelStore | None,
@@ -251,7 +224,7 @@ def _label(
         labeled_at=clock(),
     )
     try:
-        asyncio.run((store or _default_label_store()).upsert(label))
+        asyncio.run((store or wiring.label_store(os.environ)).upsert(label))
     except UnknownIncidentError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 1
@@ -286,8 +259,8 @@ async def _record(
     reviews: ReviewStore | None,
 ) -> None:
     await record_review(
-        incidents or _default_incident_store(),
-        reviews or _default_review_store(),
+        incidents or wiring.incident_store(os.environ),
+        reviews or wiring.review_store(os.environ),
         review,
     )
 
@@ -327,9 +300,9 @@ def _review_sample(
     blocks = asyncio.run(
         _sample_report(
             args,
-            incidents or _default_incident_store(),
-            reviews or _default_review_store(),
-            spans or _default_span_source(),
+            incidents or wiring.incident_store(os.environ),
+            reviews or wiring.review_store(os.environ),
+            spans or wiring.span_source(os.environ),
             clock(),
         )
     )
@@ -427,7 +400,7 @@ def _calibrate(
         report, skipped = asyncio.run(
             _calibrate_report(
                 args,
-                spans or _default_span_source(),
+                spans or wiring.span_source(os.environ),
                 detection or load_settings(os.environ).detection,
                 clock(),
             )
@@ -456,8 +429,8 @@ def _export(
 ) -> int:
     cases = asyncio.run(
         build_cases(
-            store or _default_label_store(),
-            spans or _default_span_source(),
+            store or wiring.label_store(os.environ),
+            spans or wiring.span_source(os.environ),
             LabelSource(args.source),
         )
     )
@@ -475,10 +448,10 @@ def _export_set(
     result = asyncio.run(
         build_set(
             kind,
-            incidents or _default_incident_store(),
-            store or _default_label_store(),
-            reviews or _default_review_store(),
-            spans or _default_span_source(),
+            incidents or wiring.incident_store(os.environ),
+            store or wiring.label_store(os.environ),
+            reviews or wiring.review_store(os.environ),
+            spans or wiring.span_source(os.environ),
         )
     )
     code = _write_cases(args.out, list(result.cases), force=args.force)

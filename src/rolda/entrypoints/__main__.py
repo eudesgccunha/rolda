@@ -6,7 +6,6 @@ import logging
 import os
 import signal
 import sys
-from collections.abc import Callable
 from datetime import timedelta
 
 from psycopg_pool import AsyncConnectionPool
@@ -18,14 +17,8 @@ from rolda.adapters.postgres import (
     PostgresIncidentStore,
     PostgresLeadership,
 )
-from rolda.adapters.webhook import (
-    GoogleChatAlerter,
-    SlackAlerter,
-    TeamsAlerter,
-    WebhookAlerter,
-)
-from rolda.alerts import Alerter
 from rolda.detection import default_rules
+from rolda.entrypoints import wiring
 from rolda.entrypoints.settings import Settings, SettingsError, load_settings
 from rolda.entrypoints.worker import (
     Worker,
@@ -46,22 +39,7 @@ def main() -> None:
     except SettingsError as exc:
         print(f"error: {exc}", file=sys.stderr)
         raise SystemExit(2) from exc
-    alerters: list[Alerter] = []
-    channels: list[tuple[str | None, Callable[[str], Alerter]]] = [
-        (settings.webhook_url, WebhookAlerter),
-        (settings.slack_webhook_url, SlackAlerter),
-        (settings.google_chat_webhook_url, GoogleChatAlerter),
-        (settings.teams_webhook_url, TeamsAlerter),
-    ]
-    for url, alerter_class in channels:
-        if url:
-            alerters.append(alerter_class(url))
-    pool = AsyncConnectionPool(
-        settings.postgres_dsn,
-        min_size=1,
-        max_size=settings.postgres_pool_size,
-        open=False,
-    )
+    pool = wiring.postgres_pool(settings)
     incidents = PostgresIncidentStore(settings.postgres_dsn, pool)
     metrics = Metrics()
     register_worker_metrics(metrics)
@@ -73,7 +51,7 @@ def main() -> None:
         outbox=incidents,
         rules=default_rules(settings.detection),
         config=WorkerConfig(),
-        alerters=alerters,
+        alerters=wiring.alerters(settings),
         metrics=metrics,
         stats=PostgresIncidentStats(settings.postgres_dsn, pool),
     )
