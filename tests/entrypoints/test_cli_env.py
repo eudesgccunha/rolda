@@ -1,8 +1,10 @@
 """The label and export commands read only what they need."""
 
+import os
+
 import pytest
 
-from rolda.entrypoints import cli
+from rolda.entrypoints import cli, wiring
 
 
 def _only_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
@@ -12,12 +14,12 @@ def _only_postgres(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("POSTGRES_PASSWORD", "p")
 
 
-def test_label_store_needs_only_postgres_variables(
+def test_a_label_command_needs_only_postgres_variables(
     monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     _only_postgres(monkeypatch)
 
-    assert cli._default_label_store() is not None
+    assert wiring.label_store(os.environ) is not None
 
 
 def test_missing_database_variables_exit_cleanly(
