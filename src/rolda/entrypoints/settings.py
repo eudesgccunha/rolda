@@ -5,9 +5,10 @@ import re
 from collections.abc import Mapping
 from dataclasses import dataclass, field
 from datetime import timedelta
+from typing import Any
 from urllib.parse import quote, urlsplit
 
-from rolda.detection import DetectionConfig
+from rolda.detection import RULES, DetectionConfig, RuleGroup
 
 
 class SettingsError(ValueError):
@@ -125,21 +126,24 @@ def _detection(env: Mapping[str, str]) -> DetectionConfig:
     """Override the calibrated defaults with the values that are set."""
     base = DetectionConfig()
     shared = _z_score(env, "ROLDA_Z_THRESHOLD", base.z_threshold)
-    return DetectionConfig(
-        tool_loop_repeats=_minimum_int(
-            env, "ROLDA_TOOL_LOOP_REPEATS", 2, base.tool_loop_repeats
-        ),
-        z_threshold=base.z_threshold if shared is None else shared,
-        min_samples=_minimum_int(
+    values: dict[str, Any] = {
+        "z_threshold": base.z_threshold if shared is None else shared,
+        "min_samples": _minimum_int(
             env, "ROLDA_MIN_SAMPLES", 1, base.min_samples
         ),
-        latency_z=_z_score(env, "ROLDA_Z_LATENCY", base.latency_z),
-        span_latency_z=_z_score(
-            env, "ROLDA_Z_SPAN_LATENCY", base.span_latency_z
-        ),
-        token_z=_z_score(env, "ROLDA_Z_TOKENS", base.token_z),
-        span_token_z=_z_score(env, "ROLDA_Z_SPAN_TOKENS", base.span_token_z),
-    )
+    }
+    for spec in RULES:
+        threshold = spec.threshold
+        if threshold is None:
+            continue
+        default = getattr(base, threshold.field)
+        if spec.group is RuleGroup.OUTLIER:
+            values[threshold.field] = _z_score(env, threshold.env, default)
+        else:
+            values[threshold.field] = _minimum_int(
+                env, threshold.env, 2, default
+            )
+    return DetectionConfig(**values)
 
 
 def _optional_url(env: Mapping[str, str], name: str) -> str | None:

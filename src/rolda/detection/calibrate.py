@@ -9,28 +9,18 @@ makes a rule more sensitive, because a small control set cannot justify it.
 import math
 from collections.abc import Sequence
 from dataclasses import dataclass, replace
+from typing import Any
 
 from rolda.detection.baseline import Baseline
+from rolda.detection.catalog import RULE_SPECS, RULES, RuleGroup, Threshold
 from rolda.detection.evaluate import detect
 from rolda.detection.rules import DetectionConfig, default_rules
 from rolda.traces import Trace
 
 MIN_CONTROL_TRACES = 30
-Z_STEP = 0.5
-Z_MAX = 12.0
-REPEATS_MAX = 20
 _WILSON_Z = 1.96
 
-# rule -> environment variable that sets its threshold
-_Z_RULES = (
-    ("latency_outlier", "ROLDA_Z_LATENCY"),
-    ("span_latency_outlier", "ROLDA_Z_SPAN_LATENCY"),
-    ("token_outlier", "ROLDA_Z_TOKENS"),
-    ("span_token_outlier", "ROLDA_Z_SPAN_TOKENS"),
-)
-_ENV = dict(_Z_RULES)
-_LOOP_ENV = "ROLDA_TOOL_LOOP_REPEATS"
-TUNABLE_RULES = ("tool_loop", *_ENV)
+TUNABLE_RULES = tuple(s.name for s in RULES if s.threshold is not None)
 
 
 class InsufficientControlError(ValueError):
@@ -92,28 +82,29 @@ def wilson_upper(flagged: int, total: int) -> float:
     return min(1.0, (center + spread) / (1 + z2 / total))
 
 
+def _threshold(rule: str) -> Threshold:
+    threshold = RULE_SPECS[rule].threshold
+    if threshold is None:
+        msg = f"rule {rule} has no threshold"
+        raise ValueError(msg)
+    return threshold
+
+
 def _value(config: DetectionConfig, rule: str) -> float:
-    if rule == "tool_loop":
-        return float(config.tool_loop_repeats)
-    return config.z_for(rule)
+    if RULE_SPECS[rule].group is RuleGroup.OUTLIER:
+        return config.z_for(rule)
+    value: float = getattr(config, _threshold(rule).field)
+    return value
 
 
 def _raised(config: DetectionConfig, rule: str) -> DetectionConfig | None:
     """Return the config with one rule a step stricter, or None at the top."""
-    if rule == "tool_loop":
-        if config.tool_loop_repeats + 1 > REPEATS_MAX:
-            return None
-        return replace(config, tool_loop_repeats=config.tool_loop_repeats + 1)
-    value = config.z_for(rule) + Z_STEP
-    if value > Z_MAX:
+    threshold = _threshold(rule)
+    value = _value(config, rule) + threshold.step
+    if value > threshold.maximum:
         return None
-    if rule == "latency_outlier":
-        return replace(config, latency_z=value)
-    if rule == "span_latency_outlier":
-        return replace(config, span_latency_z=value)
-    if rule == "token_outlier":
-        return replace(config, token_z=value)
-    return replace(config, span_token_z=value)
+    change: dict[str, Any] = {threshold.field: value}
+    return replace(config, **change)
 
 
 def _scan(
@@ -138,7 +129,7 @@ def _proposals(
     for rule in TUNABLE_RULES:
         before, after = _value(start, rule), _value(end, rule)
         if after != before:
-            env = _LOOP_ENV if rule == "tool_loop" else _ENV[rule]
+            env = _threshold(rule).env
             found.append(Proposal(rule, env, before, after))
     return tuple(found)
 
