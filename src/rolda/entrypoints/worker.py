@@ -12,7 +12,12 @@ from rolda.alerts import Alerter
 from rolda.alerts.delivery import AlertDelivery
 from rolda.checkpoints import CheckpointStore, Leadership
 from rolda.detection import Baseline, Rule, detect
-from rolda.detection.history import BaselineHistory
+from rolda.detection.history import (
+    BASELINE_LAG,
+    BASELINE_SLICE,
+    BASELINE_SPAN,
+    BaselineHistory,
+)
 from rolda.entrypoints.settings import Settings
 from rolda.incidents import (
     AlertOutbox,
@@ -43,10 +48,10 @@ class WorkerConfig:
     ``alert_backoff`` times the number of failures between tries.
     """
 
-    lag: timedelta = timedelta(minutes=10)
-    baseline_span: timedelta = timedelta(days=7)
+    lag: timedelta = BASELINE_LAG
+    baseline_span: timedelta = BASELINE_SPAN
     baseline_refresh: timedelta = timedelta(hours=1)
-    baseline_slice: timedelta = timedelta(minutes=15)
+    baseline_slice: timedelta = BASELINE_SLICE
     alert_max_attempts: int = 5
     alert_backoff: timedelta = timedelta(seconds=30)
 
